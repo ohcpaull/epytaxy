@@ -5,6 +5,7 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from lmfit import Parameter
 
 from epytaxy.neutron import (
     NIST_RSM,
@@ -15,6 +16,7 @@ from epytaxy.neutron import (
     nist_datafile_number,
 )
 from epytaxy.neutron.linescans import average_neighbour_difference
+from epytaxy.neutron.taipan import Cycloid
 from epytaxy.neutron.tests import synthetic
 
 X = np.linspace(0.45, 0.55, 11)
@@ -275,3 +277,30 @@ def test_plots_use_the_given_axes(instrument, tmp_path):
     fig = plt.figure()
     _, ax = rsm.scans[0].plot(fig=fig)
     assert fig.axes == [ax]
+
+
+# -- cycloid ----------------------------------------------------------------------
+
+
+def test_cycloid_parameters():
+    """Numbers and Parameters can be mixed, and the rest keeps its default."""
+    amplitude = Parameter(name="AMP", value=10.0)
+    cycloid = Cycloid(
+        620, (0.5, 0.5), params={"AMP": amplitude, "BACKGROUND": 0.0, "SIGMAX": 0.002}
+    )
+    assert cycloid.params["AMP"] is amplitude
+    assert cycloid.params["SIGMAX"].value == 0.002
+    assert cycloid.params["SIGMAX"].min == 1e-5
+    assert cycloid.params["SIGMAY"].value == 0.01
+
+    # Far from the peaks nothing is left but the background
+    x, y = np.array([cycloid.satellite_1, cycloid.satellite_2, (2.0, 2.0)]).T
+    z = cycloid.simulate_datapoint(x, y)
+    assert z[0] == pytest.approx(z[1])
+    assert z[0] >= 10
+    assert z[2] == pytest.approx(0, abs=1e-9)
+
+
+def test_cycloid_unknown_parameter():
+    with pytest.raises(ValueError, match="Unknown parameters: SIGMA"):
+        Cycloid(620, (0.5, 0.5), params={"SIGMA": 0.1})

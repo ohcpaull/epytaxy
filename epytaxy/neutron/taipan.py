@@ -312,14 +312,26 @@ class Cycloid:
 
     Parameters
     ----------
-    wavelength : float or `refnx.analysis.Parameter`
+    wavelength : float or `lmfit.Parameter`
         Wavelength of the cycloid defining it's repeating unit
         and corresponding splitting in reciprocal space
     position : tuple
         Tuple of the x and y centre position between the split cycloidal peaks
-    params : dict
-        dict of gaussian parameters to input to `vlabs.utils.Gauss2D`.
+    params : dict, optional
+        Shape of the two gaussian peaks: numbers or `lmfit.Parameter` for any of
+        "SIGMAX", "SIGMAY", "AMP", "BACKGROUND" and "ANGLE" (see
+        `epytaxy.spm.utils.Gauss2d`). The centre follows from `position`, so "XCEN" and
+        "YCEN" are ignored.
     """
+
+    # Name: (default, minimum, maximum)
+    GAUSSIAN = {
+        "SIGMAX": (0.01, 1e-5, 1),
+        "SIGMAY": (0.01, 1e-5, 1),
+        "AMP": (400, 0, 10000),
+        "BACKGROUND": (100, 0, 1000),
+        "ANGLE": (0, 0, 360),
+    }
 
     def __init__(self, wavelength, position, splitting=(-1, -1, 2), params=None):
 
@@ -350,67 +362,23 @@ class Cycloid:
 
         self.calculate_cycloid()
 
-        if params:
-            if isinstance(params[0], Parameter):
-                self.params = params
-            elif isinstance(params[0], float):
-                self.params["XCEN"] = Parameter(
-                    value=self.x_centre.value, name="XCEN", vary=False
+        # The centre is moved to each of the two peaks when simulating data
+        self.params = {
+            "XCEN": Parameter(value=self.x_centre.value, name="XCEN", vary=False),
+            "YCEN": Parameter(value=self.y_centre.value, name="YCEN", vary=False),
+        }
+        params = params or {}
+        unknown = set(params) - set(self.params) - set(self.GAUSSIAN)
+        if unknown:
+            raise ValueError(f"Unknown parameters: {', '.join(sorted(unknown))}")
+
+        for name, (default, lower, upper) in self.GAUSSIAN.items():
+            value = params.get(name, default)
+            if not isinstance(value, Parameter):
+                value = Parameter(
+                    value=value, name=name, min=lower, max=upper, vary=True
                 )
-                self.params["YCEN"] = Parameter(
-                    value=self.y_centre.value, name="YCEN", vary=False
-                )
-                self.params["SIGMAX"] = (
-                    Parameter(
-                        value=params["SIGMAX"],
-                        name="SIGMAX",
-                        min=1e-5,
-                        max=1,
-                        vary=True,
-                    ),
-                )
-                self.params["SIGMAY"] = (
-                    Parameter(
-                        value=params["SIGMAY"],
-                        name="SIGMAY",
-                        min=1e-5,
-                        max=1,
-                        vary=True,
-                    ),
-                )
-                self.params["AMP"] = (
-                    Parameter(
-                        value=params["AMP"], name="AMP", min=0, max=10000, vary=True
-                    ),
-                )
-                self.params["BACKGROUND"] = (
-                    Parameter(
-                        value=params["BACKGROUND"],
-                        name="BACKGROUND",
-                        min=0,
-                        max=1000,
-                        vary=True,
-                    ),
-                )
-                self.params["ANGLE"] = Parameter(
-                    value=params["ANGLE"], name="ANGLE", min=0, max=360, vary=True
-                )
-        else:
-            self.params = {
-                "XCEN": Parameter(value=self.x_centre.value, name="XCEN", vary=False),
-                "YCEN": Parameter(value=self.y_centre.value, name="YCEN", vary=False),
-                "SIGMAX": Parameter(
-                    value=0.01, name="SIGMAX", min=1e-5, max=1, vary=True
-                ),
-                "SIGMAY": Parameter(
-                    value=0.01, name="SIGMAY", min=1e-5, max=1, vary=True
-                ),
-                "AMP": Parameter(value=400, name="AMP", min=0, max=10000, vary=True),
-                "BACKGROUND": Parameter(
-                    value=100, name="BACKGROUND", min=0, max=1000, vary=True
-                ),
-                "ANGLE": Parameter(value=0, name="ANGLE", min=0, max=360, vary=True),
-            }
+            self.params[name] = value
 
     def load_map(self, X, Y):
         """

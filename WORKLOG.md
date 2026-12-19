@@ -223,3 +223,10 @@ Results were checked by recording the full output of the original X-ray code
 
 - **What:** `plot(ax=ax)` and `plot(fig=fig)` of the neutron classes draw where you ask.
 - **Why:** both arguments were accepted but ignored, and a new figure was made.
+
+## FIX: accept parameters in Cycloid
+
+- **What:** `Cycloid(620, (0.5, 0.5), params={"AMP": 10, "SIGMAX": 0.02})` works. Give any
+  of `SIGMAX`, `SIGMAY`, `AMP`, `BACKGROUND` and `ANGLE`, as numbers or `lmfit` parameters.
+- **Why:** `params` always caused an error.
+- **Results:** no change without `params`.
