@@ -38,3 +38,10 @@ Results were checked by recording the full output of the original X-ray code
 - **Why:** commit `ef0f82b` emptied `xray/__init__.py`, which the README, the
   notebooks and `xrr.py` all relied on. `refnx` was needed but never declared.
 - **Results:** no change.
+
+## FIX: read XRDML reflectivity files of any schema version
+
+- **What:** `parse_xrdml_file` takes the XML namespace from the file.
+- **Why:** it was fixed to schema version 1.5, so both `.xrdml` reflectivity samples
+  in this repository (versions 1.0 and 1.3) failed to load.
+- **Results:** no change for version 1.5 files. Other versions now load.

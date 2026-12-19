@@ -8,6 +8,7 @@ import pytest
 from epytaxy.xray import (
     parse_ras_file,
     parse_rasx_file,
+    parse_xrdml_file,
     reduce_xray,
 )
 from epytaxy.xray.tests import synthetic
@@ -23,6 +24,12 @@ def test_parse_ras_file():
     assert len(d["intensities"]) == len(d["twotheta"]) == len(d["omega"])
     np.testing.assert_allclose(d["omega"], d["twotheta"] / 2)
     assert d["wavelength"] == pytest.approx(1.5406, abs=1e-3)
+
+
+def test_parse_xrdml_file():
+    d = parse_xrdml_file(sample_file("P0137aOP_XRR.xrdml"))
+    assert len(d["intensities"]) == len(d["twotheta"]) == len(d["omega"])
+    assert d["count_time"] > 0
 
 
 def test_parse_rasx_file(tmp_path):

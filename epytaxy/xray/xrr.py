@@ -286,7 +286,9 @@ def parse_xrdml_file(f):
     """
     tree = et.parse(f)
     root = tree.getroot()
-    ns = {"xrdml": "http://www.xrdml.com/XRDMeasurement/1.5"}
+    # The namespace holds the schema version, which depends on the instrument software
+    # (1.0, 1.3 and 1.5 have all been seen), so take it from the root tag "{...}name".
+    ns = {"xrdml": root.tag[1:].partition("}")[0]}
 
     query = {
         "intensities": ".//xrdml:intensities",
