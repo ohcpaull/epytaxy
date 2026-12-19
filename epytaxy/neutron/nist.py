@@ -47,7 +47,7 @@ class NIST_TripleAxis:
             self.average_a4 = np.average(self.cat.a4)
 
         for axis in ["qx", "qy", "qz"]:
-            if average_neighbour_difference(getattr(self.cat, axis)) > 1e-4:
+            if abs(average_neighbour_difference(getattr(self.cat, axis))) > 1e-4:
                 self.scan_axis.append(axis)
 
     def plot(self, axis=None, fig=None, ax=None, **kwargs):

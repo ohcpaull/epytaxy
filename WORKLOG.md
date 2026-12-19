@@ -172,3 +172,13 @@ Results were checked by recording the full output of the original X-ray code
 - **Noticed, not changed:** `NIST_TripleAxis` cannot load scans with unit `B` (scans of
   the motor angles). It looks for `a3` and `a4`, which are never read from the file. I
   need a real file to see where they are.
+
+## FIX: use every step of a neutron line scan, not only the last one
+
+- **What:** `average_neighbour_difference` returns the average step. Before, it returned
+  the last one.
+- **Results: these can change.**
+  - Scans towards smaller values now have the right `scan_axis`. Before, it was empty,
+    and `plot()` failed unless you named the axis.
+  - The filled-in positions of scans that were stopped early use the average step. They
+    move slightly if the motor steps were uneven.

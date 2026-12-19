@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from epytaxy.neutron import NIST_RSM, NIST_TripleAxis, TaipanNexus, TaipanRSM, catalogue
+from epytaxy.neutron.linescans import average_neighbour_difference
 from epytaxy.neutron.tests import synthetic
 
 X = np.linspace(0.45, 0.55, 11)
@@ -129,3 +130,30 @@ def test_bt4_scan(tmp_path):
     np.testing.assert_allclose(scan.cts, counts(0))
     np.testing.assert_allclose(scan.q_mag, np.hypot(X, 0.5))
     np.testing.assert_allclose(scan.cat.T_act, 300)
+
+
+# -- step size --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "values, step", [([0, 1, 5], 2.5), ([5, 1, 0], -2.5), ([3.0], 0)]
+)
+def test_average_step(values, step):
+    assert average_neighbour_difference(np.array(values)) == step
+
+
+@both_instruments
+def test_descending_scans(instrument, tmp_path):
+    """The scan axis is found, and a short scan continues downwards."""
+    with pytest.warns(UserWarning, match="Incomplete linescan"):
+        rsm = make_map(instrument, tmp_path, lengths=(11, 11, 7, 11, 11), x=X[::-1])
+    axis = rsm.Q_AXES[0]
+    assert all(scan.scan_axis == [axis] for scan in rsm.scans)
+    np.testing.assert_allclose(rsm.data[axis][2], X[::-1], atol=1e-6)
+
+
+def test_uneven_steps_do_not_matter(tmp_path):
+    """Only the last step used to count, so this axis looked as if it had not moved."""
+    x = np.append(X[:-1], X[-2])
+    path = synthetic.write_taipan(tmp_path, 7, x, 0.5, counts(0))
+    assert TaipanNexus(str(path)).scan_axis == ["qh"]

@@ -154,21 +154,10 @@ class LinescanRSM:
 
 def average_neighbour_difference(array):
     """
-    Gets the average step size for a given 1D array
+    Average step between neighbouring elements of a 1D array.
 
-    Parameters
-    ----------
-    array   :   (N,) np.array
-
-    Returns
-    ---------
-    np.average(diff)    :   Average difference between
-                            neighbouring elements in the array
+    It is negative if the values decrease, and 0 if there is only one value.
     """
-    if len(array) == 1:
-        return array
-
-    for i in range(len(array) - 1):
-        diff = array[i + 1] - array[i]
-
-    return np.average(diff)
+    if len(array) < 2:
+        return 0.0
+    return np.average(np.diff(array))

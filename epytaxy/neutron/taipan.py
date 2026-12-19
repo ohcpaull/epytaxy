@@ -122,7 +122,7 @@ class TaipanNexus(object):
         self.scan_axis = []
 
         for axis in ["qh", "qk", "ql", "s1", "s2", "ei", "ef", "sgu", "sgl"]:
-            if average_neighbour_difference(getattr(self.cat, axis)) > 1e-4:
+            if abs(average_neighbour_difference(getattr(self.cat, axis))) > 1e-4:
                 self.scan_axis.append(axis)
 
         self.cts = self.cat.cat["bm2_counts"]
