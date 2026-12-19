@@ -17,3 +17,14 @@ Results were checked by recording the full output of the original X-ray code
   committed.
 - **Why:** these tests guard `epytaxy.spm`, and other modules import from it.
 - **Results:** no change.
+
+## TEST: pin down the current behaviour of the X-ray code
+
+- **What:** added `epytaxy/xray/tests/`. It covers the RSM class, using the two
+  measured maps in `XRD analysis/data`, plus the 1D readers, `.rasx` and `.brml`.
+- **Why:** the X-ray code had no tests, so a refactor could have changed results
+  unnoticed. The expected numbers come from the original code.
+- **Note:** the repository has no `.rasx`, `.brml` or text-format map, so
+  `synthetic.py` writes small made-up ones. They cannot prove that every real
+  instrument file loads.
+- **Results:** no change, tests only.
