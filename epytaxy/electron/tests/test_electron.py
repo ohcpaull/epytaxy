@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from epytaxy.electron import RHEEDOscillator
+from epytaxy.electron import ARPESMap, RHEEDOscillator
 
 TIME = np.arange(0, 10, 0.5)
 
@@ -45,3 +45,23 @@ def test_oscillator_plot(oscillator, average):
     assert len(ax.lines) == 2
     np.testing.assert_allclose(ax.lines[1].get_ydata()[skip:], expected)
     assert [text.get_text() for text in ax.get_legend().get_texts()] == ["roi0", "roi1"]
+
+
+# -- ARPES ------------------------------------------------------------------------
+
+
+def test_arpes_map(tmp_path):
+    """51 steps of 0.1 from -15: adding them up as floats used to give 52 values."""
+    axes = {"width": (4, 16.0, 0.05), "height": (51, -15.0, 0.1), "depth": (2, 0, 1)}
+    with open(tmp_path / "map.ini", "w") as f:
+        f.write("[viewer]\n")
+        for name, (size, offset, delta) in axes.items():
+            f.write(f"{name}={size}\n{name}offset={offset}\n{name}delta={delta}\n")
+    values = np.arange(2 * 51 * 4, dtype="float32")
+    values.tofile(tmp_path / "map.bin")
+
+    data = ARPESMap("map.bin", data_dir=tmp_path).data
+    assert data.dims == ("thy", "thx", "energy")
+    np.testing.assert_allclose(data["thx"], np.linspace(-15, -10, 51))
+    np.testing.assert_allclose(data["energy"], [16.0, 16.05, 16.1, 16.15])
+    np.testing.assert_array_equal(data.values.ravel(), values)

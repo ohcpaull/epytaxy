@@ -224,9 +224,9 @@ class ARPESMap:
             d = np.fromfile(f, dtype='float32')
         
         coordinates = [
-            np.arange(self.meta["depthoffset"], self.meta["depthoffset"] + self.meta["depth"] * self.meta["depthdelta"], self.meta["depthdelta"]),
-            np.arange(self.meta["heightoffset"], self.meta["heightoffset"] + self.meta["height"] * self.meta["heightdelta"], self.meta["heightdelta"]),
-            np.arange(self.meta["widthoffset"], self.meta["widthoffset"] + self.meta["width"] * self.meta["widthdelta"], self.meta["widthdelta"]),
+            self.meta[f"{axis}offset"]
+            + self.meta[f"{axis}delta"] * np.arange(self.meta[axis])
+            for axis in ("depth", "height", "width")
         ]
         self.data = xr.DataArray(
             d.reshape(self.meta["depth"], self.meta["height"], self.meta["width"]),

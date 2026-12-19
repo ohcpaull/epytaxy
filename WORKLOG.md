@@ -247,3 +247,11 @@ Results were checked by recording the full output of the original X-ray code
 - **Why:** it looked for a column called `roi_[0, 1]`.
 - **Noticed, not changed:** `RHEEDPattern.fit_RHEED(peak_params)` only uses the number of
   entries in `peak_params`, not their values, so every peak starts from the same guess.
+
+## FIX: load ARPES maps whatever their step size
+
+- **What:** ARPES maps load for every combination of start, step and size.
+- **Why:** rounding sometimes gave an axis with one value too many, and loading failed.
+  About one in five typical axes was affected.
+- **Results:** for maps that loaded before, the axes can differ in the last digits that
+  a computer stores (rounding).
