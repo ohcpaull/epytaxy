@@ -135,7 +135,7 @@ def read_rasx(path):
     """
     file = RigakuFileRASX(path)
     first = file.scans[0]
-    if not hasattr(file, "rsm_metadata"):
+    if file.rsm_metadata is None:
         raise ValueError(f"{path!r} does not contain a reciprocal space map")
     info = first.scan_information
     step_axis = file.rsm_metadata["step_axis_name"]

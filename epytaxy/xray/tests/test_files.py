@@ -4,6 +4,7 @@ import datetime
 import io
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -104,7 +105,27 @@ def test_rasx_rsm_metadata(tmp_path):
     assert [s.axes["Omega"].position for s in f.scans] == [20.0, 20.5]
 
 
-def test_rasx_sample_map(tmp_path):
+def test_rasx_summary(rasx):
+    title, header, *rows = str(RigakuFileRASX(rasx)).splitlines()
+    assert title == "Rigaku RASX File: s.rasx"
+    assert header.split() == ["Scan", "#", "Comment", "Scan", "Axis"]
+    assert [row.split() for row in rows] == [
+        [str(i), "a", "comment", "TwoThetaOmega"] for i in (0, 1)
+    ]
+
+
+def test_rasx_missing_entry_is_named(rasx, tmp_path):
+    broken = tmp_path / "broken.rasx"
+    with zipfile.ZipFile(rasx) as old, zipfile.ZipFile(broken, "w") as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name).replace(b"Speed>", b"Velocity>"))
+    with pytest.raises(ValueError, match="no entry for 'speed'"):
+        RigakuFileRASX(broken)
+
+
+@pytest.fixture
+def sample_map(tmp_path):
+    """A map of 2 x 2 points, of which the first three have been measured."""
     points = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
     path = synthetic.write_rasx_map(tmp_path / "map.rasx", points)
     scans = tmp_path / "scans"
@@ -120,9 +141,26 @@ def test_rasx_sample_map(tmp_path):
         )
     f = RigakuFileRASX(path)
     f.load_map_scans(scans)
-    assert [p["masked"] for p in f.map.sampling_points] == [False, False, False, True]
-    np.testing.assert_allclose(f.map.sampling_points[2]["scan"].y(), COUNTS * 3)
+    return f
 
+
+def test_rasx_sample_map(sample_map):
+    points = sample_map.map.sampling_points
+    assert [p["masked"] for p in points] == [False, False, False, True]
+    assert [p["executed"] for p in points] == [False, True, True, True]
+    np.testing.assert_allclose(points[2]["scan"].y(), COUNTS * 3)
+    assert str(sample_map).endswith("Sample map of 4 points")
+
+
+def test_rasx_plot_over_image(sample_map):
+    """Any key can be plotted, and points without a value are left blank."""
+    for point in sample_map.map.sampling_points[:3]:
+        point["total"] = point["scan"].y().sum()
+    _, ax = sample_map.map.plot_over_image("total")
+    assert ax.images[0].get_extent() == [-1.0, 1.0, -0.8, 0.8]
+    z = sample_map.map.masked_map["z"]
+    np.testing.assert_allclose(z.compressed(), COUNTS.sum() * np.array([1, 2, 3]))
+    np.testing.assert_array_equal(z.mask, [[False, False], [False, True]])
 
 def test_plotkb_lines_follow_the_cursor(rasx):
     fig, ax = RigakuFileRASX(rasx).plotkb()

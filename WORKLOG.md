@@ -142,3 +142,18 @@ Results were checked by recording the full output of the original X-ray code
   - `to_csv` writes columns (`omega,two_theta,intensity`) instead of three long rows.
 - **Note:** this fit uses binned data, so widths depend on `xGrid` and `yGrid` if the
   peak is only a few bins wide.
+
+## REFACTOR: simplify the Rigaku .rasx classes
+
+- **What:** rewrote the repetitive XML lookups in `rigaku.py` as tables, and made sure
+  that the zip files are closed. The docstrings now list all attributes.
+- **Why:** it was long and hard to extend. If a value was missing from a file, the
+  error did not say which one; now it does.
+- **Results:** no change for scans and maps that already worked.
+- **Now works:**
+  - `plot_over_image("anything")`. Before, the points also needed a value called
+    `max_int`. Points without a value yet are left blank instead of causing an error.
+  - `print(file)` no longer needs the undeclared `tabulate` package. The table is plain
+    text now, rather than markdown.
+- **Renamed:** the misspelt key `step-axis_stop` in `rsm_metadata` is now
+  `step_axis_stop`.
