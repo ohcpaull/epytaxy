@@ -58,3 +58,12 @@ Results were checked by recording the full output of the original X-ray code
 - **Results:** no change to data. epytaxy's own figures keep their tight layout, but
   **your own figures in the same notebook no longer get it automatically**. To get it
   back, run `plt.rcParams["figure.autolayout"] = True`.
+
+## REFACTOR: split xrd.py into one module per file format
+
+- **What:** moved the code from `xrd.py` (1,717 lines), unedited, into `rsm.py`
+  (reciprocal space maps), `scans.py` (1D `.ras` and `.xrdml`), `rigaku.py` (`.rasx`)
+  and `bruker.py` (`.brml`).
+- **Why:** it held four unrelated things, which made it hard to find or change any one.
+- **Compatibility:** `from epytaxy.xray.xrd import ...` still works.
+- **Results:** no change.

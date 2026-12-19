@@ -2,7 +2,7 @@ import numpy as np
 import xml.etree.ElementTree as et
 import re
 from itertools import islice
-from epytaxy.xray.xrd import RigakuFileRASX
+from epytaxy.xray.rigaku import RigakuFileRASX
 
 # mm
 XRR_BEAMWIDTH_SD = 0.019449

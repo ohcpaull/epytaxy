@@ -10,9 +10,10 @@ import numpy as np
 import pytest
 from matplotlib.backend_bases import MouseEvent
 
+import epytaxy.xray
+from epytaxy.xray import BRMLFile, RigakuFileRASX, ras_file, xrdml_file, xrd
 from epytaxy.xray.tests import synthetic
 from epytaxy.xray.tests.conftest import sample_file
-from epytaxy.xray.xrd import BRMLFile, RigakuFileRASX, ras_file, xrdml_file
 
 COUNTS = np.arange(1.0, 8.0)
 
@@ -26,6 +27,11 @@ def test_import_has_no_side_effects():
         "assert 'tkinter' not in sys.modules, 'tkinter imported'\n"
     )
     subprocess.run([sys.executable, "-W", "ignore", "-c", code], check=True)
+
+
+def test_old_module_still_exports_everything():
+    for name in ("ReciprocalSpaceMap", "RigakuFileRASX", "BRMLFile", "ras_file"):
+        assert getattr(xrd, name) is getattr(epytaxy.xray, name)
 
 
 # -- 1D scans ---------------------------------------------------------------------

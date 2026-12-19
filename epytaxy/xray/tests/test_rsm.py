@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from epytaxy.xray.xrd import ReciprocalSpaceMap
+from epytaxy.xray import ReciprocalSpaceMap
 
 
 def make_rsm(filepath=None, ref=(0, 0, 2), substrate="STO", **kwargs):
