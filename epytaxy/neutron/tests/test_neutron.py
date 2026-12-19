@@ -157,3 +157,11 @@ def test_uneven_steps_do_not_matter(tmp_path):
     x = np.append(X[:-1], X[-2])
     path = synthetic.write_taipan(tmp_path, 7, x, 0.5, counts(0))
     assert TaipanNexus(str(path)).scan_axis == ["qh"]
+
+
+@pytest.mark.parametrize("steps", [STEPS, STEPS[::-1], -STEPS])
+@both_instruments
+def test_step_axis_is_what_changes_between_scans(instrument, tmp_path, steps):
+    """Angles and energies that stay the same for the whole map are not listed."""
+    rsm = make_map(instrument, tmp_path, steps=steps)
+    assert rsm.step_axis == [rsm.Q_AXES[2]]

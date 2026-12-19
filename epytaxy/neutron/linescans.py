@@ -61,12 +61,14 @@ class LinescanRSM:
         )
 
     def _find_step_axes(self):
-        motor_averages = {}
-        for scan in self.scans:
-            for axis in self.STEP_AXES:
-                if axis not in scan.scan_axis:
-                    motor_averages[axis] = getattr(scan, f"average_{axis}")
-        return [axis for axis, average in motor_averages.items() if average > 1e-4]
+        step_axes = []
+        for axis in self.STEP_AXES:
+            if any(axis in scan.scan_axis for scan in self.scans):
+                continue
+            averages = [getattr(scan, f"average_{axis}") for scan in self.scans]
+            if max(averages) - min(averages) > 1e-4:
+                step_axes.append(axis)
+        return step_axes
 
     def sort_by(self, axis):
         """

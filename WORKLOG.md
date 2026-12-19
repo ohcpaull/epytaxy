@@ -182,3 +182,11 @@ Results were checked by recording the full output of the original X-ray code
     and `plot()` failed unless you named the axis.
   - The filled-in positions of scans that were stopped early use the average step. They
     move slightly if the motor steps were uneven.
+
+## FIX: only list axes that change between line scans in step_axis
+
+- **What:** `step_axis` of a neutron map compares the line scans with each other.
+- **Results: this changes.** It used to list every axis with a value above 0.0001, so a
+  map in steps of `ql` also listed fixed angles and energies. Axes with negative values
+  were left out. Nothing else in the code uses `step_axis`, so the data and plots are
+  the same.
