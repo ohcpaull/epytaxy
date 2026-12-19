@@ -6,7 +6,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from epytaxy.neutron import NIST_RSM, NIST_TripleAxis, TaipanNexus, TaipanRSM, catalogue
+from epytaxy.neutron import (
+    NIST_RSM,
+    NIST_TripleAxis,
+    TaipanNexus,
+    TaipanRSM,
+    catalogue,
+    nist_datafile_number,
+)
 from epytaxy.neutron.linescans import average_neighbour_difference
 from epytaxy.neutron.tests import synthetic
 
@@ -165,3 +172,43 @@ def test_step_axis_is_what_changes_between_scans(instrument, tmp_path, steps):
     """Angles and energies that stay the same for the whole map are not listed."""
     rsm = make_map(instrument, tmp_path, steps=steps)
     assert rsm.step_axis == [rsm.Q_AXES[2]]
+
+
+# -- file names -------------------------------------------------------------------
+
+
+@both_instruments
+def test_map_sorts_by_file_name(instrument, tmp_path):
+    rsm = make_map(instrument, tmp_path)
+    rsm.scans = rsm.scans[::-1]
+    rsm.sort_by("filename")
+    np.testing.assert_allclose(rsm.data["cts"], [counts(i) for i in range(5)])
+
+
+def test_file_numbers_sort_as_numbers(tmp_path):
+    """Run 100 comes after run 99, also without a prefix."""
+    files = [
+        synthetic.write_bt4(tmp_path, n, X, 0.5, np.full(11, n)).name for n in (100, 99)
+    ]
+    rsm = NIST_RSM(tmp_path, files=files)
+    rsm.sort_by("filename")
+    np.testing.assert_allclose(rsm.data["cts"][:, 0], [99, 100])
+
+
+@both_instruments
+def test_unknown_sort_axis(instrument, tmp_path):
+    with pytest.raises(ValueError, match="Cannot sort by 'temperature'"):
+        make_map(instrument, tmp_path).sort_by("temperature")
+
+
+@pytest.mark.parametrize(
+    "name, options, number",
+    [
+        ("mgtrn043.bt4", {}, 43),
+        ("data/mgtrn12345.bt4", {}, 12345),
+        ("bfo7.ng5", {"prefix": "bfo", "filetype": ".ng5"}, 7),
+        ("other043.bt4", {}, None),
+    ],
+)
+def test_nist_datafile_number(name, options, number):
+    assert nist_datafile_number(name, **options) == number

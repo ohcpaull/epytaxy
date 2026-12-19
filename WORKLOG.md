@@ -190,3 +190,12 @@ Results were checked by recording the full output of the original X-ray code
   map in steps of `ql` also listed fixed angles and energies. Axes with negative values
   were left out. Nothing else in the code uses `step_axis`, so the data and plots are
   the same.
+
+## FIX: repair sort_by("filename") for neutron maps
+
+- **What:** `sort_by("filename")` works for TAIPAN and BT4 maps. Run numbers are compared
+  as numbers, so run 99 comes before run 100.
+- **Why:** it replaced the scans with their run numbers, and then crashed.
+- **Also:** `nist_datafile_number("mgtrn043.bt4")` returned `None` because it expected
+  exactly five digits. An unknown axis gives an error that lists the valid ones; before,
+  nothing happened.

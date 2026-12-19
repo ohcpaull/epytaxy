@@ -80,11 +80,15 @@ class LinescanRSM:
         axis : str
             One of `SORT_AXES`, or "filename"
         """
-        if axis in self.SORT_AXES:
-            self.scans = sorted(self.scans, key=attrgetter(f"average_{axis}"))
-        elif axis in "filename":
-            self.scans = sorted(self._file_number(scan) for scan in self.scans)
+        if axis == "filename":
+            key = self._file_number
+        elif axis in self.SORT_AXES:
+            key = attrgetter(f"average_{axis}")
+        else:
+            options = ", ".join((*self.SORT_AXES, "filename"))
+            raise ValueError(f"Cannot sort by {axis!r}. Choose from {options}")
 
+        self.scans = sorted(self.scans, key=key)
         self._load_files()
 
     def _load_files(self):

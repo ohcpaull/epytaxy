@@ -67,7 +67,7 @@ class NIST_Catalogue(object):
     """
 
     def __init__(self, file):
-        d = {}
+        d = {"filename": os.path.basename(file)}
 
         with open(file) as f:
             # First line of headers
@@ -214,8 +214,9 @@ class NIST_RSM(LinescanRSM):
         )
 
     def _file_number(self, scan):
+        filetype = os.path.splitext(scan.cat.filename)[1]
         return nist_datafile_number(
-            scan.cat.filename, prefix=self.prefix, filetype=".bt4"
+            scan.cat.filename, prefix=self.prefix or "", filetype=filetype
         )
 
 
@@ -227,6 +228,10 @@ def nist_datafile_number(fname, prefix="mgtrn", filetype=".bt4"):
     ----------
     fname : str
         The filename to be processed
+    prefix : str
+        Start of the file name, before the run number
+    filetype : str
+        Ending of the file name, after the run number
 
     Returns
     -------
@@ -235,18 +240,11 @@ def nist_datafile_number(fname, prefix="mgtrn", filetype=".bt4"):
 
     Examples
     --------
-    >>> datafile_number('mgtrn043.bt4')
-    708
+    >>> nist_datafile_number('mgtrn043.bt4')
+    43
 
     """
-    rstr = ".*" + prefix + "([0-9]{5})" + filetype
-    regex = re.compile(rstr)
-
-    _fname = os.path.basename(fname)
-    # print(_fname)
-    r = regex.search(_fname)
-    # print(r)
-    if r:
-        return int(r.groups()[0])
-
-    return None
+    r = re.search(
+        re.escape(prefix) + "([0-9]+)" + re.escape(filetype), os.path.basename(fname)
+    )
+    return int(r.group(1)) if r else None
