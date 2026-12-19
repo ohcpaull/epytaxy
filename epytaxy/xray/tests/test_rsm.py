@@ -5,12 +5,15 @@ The numbers for the two measured maps were produced by the code as it stood
 before the 2026 refactor (commit f1cfdc9), so they pin the results down.
 """
 
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import xrayutilities as xu
 
 from epytaxy.xray import ReciprocalSpaceMap
+from epytaxy.xray.rsm import _q_label
 from epytaxy.xray.tests import synthetic
 
 
@@ -101,6 +104,54 @@ def test_empty_map_has_a_substrate_but_no_data():
     assert rsm.substrate.a == pytest.approx(3.905)
 
 
+def test_second_substrate_map_is_aligned_to_its_own_peak(ras_rsm, xrdml_rsm):
+    rsm = make_rsm(xrdml_rsm, ref=(0, 0, 3))
+    first = rsm.qz[0].copy()
+    rsm.load_sub(ras_rsm)
+    np.testing.assert_array_equal(rsm.qz[0], first)
+    assert rsm.qz[1].shape == rsm.data[1].shape == (181, 41)
+
+
+def test_fixed_offset(xrdml_rsm):
+    assert make_rsm(xrdml_rsm, ref=(0, 0, 3), delta=(0.1, 0.2)).delta == (0.1, 0.2)
+
+
+def test_realign_with_another_fit_range(xrdml_rsm, xrdml):
+    rsm = make_rsm(xrdml_rsm, ref=(0, 0, 3), delta=(0.1, 0.2))
+    p, (_, qy, qz) = rsm.align_sub_peak(frange=(0.05, 0.05))
+    assert rsm.delta == pytest.approx(xrdml.delta, abs=2e-3)
+    assert rsm.p is p
+    np.testing.assert_array_equal(rsm.qy[0], qy)
+    np.testing.assert_array_equal(rsm.qz[0], qz)
+
+
+def test_verbose_prints_and_plots_the_alignment(xrdml_rsm, capsys):
+    make_rsm(xrdml_rsm, ref=(0, 0, 3), verbose=True)
+    assert "theoretical 2theta" in capsys.readouterr().out
+    assert len(plt.get_fignums()) == 1
+
+
+def test_film_needs_an_offset(ras_rsm):
+    rsm = make_rsm()
+    with pytest.raises(ValueError, match="Load the substrate first"):
+        rsm.load_film(ras_rsm)
+    assert rsm.data == []
+    rsm.load_film(ras_rsm, delta=(0, 0))
+    assert len(rsm.data) == 1
+
+
+def test_path_objects_and_relative_paths(ras_rsm, monkeypatch):
+    path = Path(ras_rsm)
+    assert make_rsm(path).filename == "P0142OP_RSM_002"
+    monkeypatch.chdir(path.parent)
+    assert make_rsm(f"../data/{path.name}").filename == "P0142OP_RSM_002"
+
+
+def test_wavelength():
+    assert make_rsm().hxrd.wavelength == pytest.approx(1.5398, abs=1e-4)
+    assert make_rsm(wavelength="CuKa1").hxrd.wavelength == pytest.approx(1.54059, abs=1e-5)
+
+
 # -- plotting ---------------------------------------------------------------------
 
 
@@ -120,6 +171,36 @@ def test_plotq_options(ras):
     assert out == (fig, ax)
     assert ax.get_title() == "P0142OP_RSM_002"
     assert ax.get_xlabel() == "$q_{ip}$"
+
+
+def test_plotq_range_covers_every_map(xrdml_rsm):
+    """The film here extends past the substrate map on both sides."""
+    rsm = make_rsm(xrdml_rsm, ref=(0, 0, 3))
+    rsm.omega.append(rsm.omega[0])
+    rsm.data.append(rsm.data[0])
+    for q in (rsm.qx, rsm.qy, rsm.qz):
+        q.append(2 * q[0] - q[0].mean())
+    rsm.plotQ(20, 20, 3, 0)
+    for axis, q in ((rsm.gridder.xaxis, rsm.qy[1]), (rsm.gridder.yaxis, rsm.qz[1])):
+        assert (axis[0], axis[-1]) == pytest.approx((q.min(), q.max()))
+
+
+def test_plotq_in_plane_uses_qx(xrdml_rsm):
+    rsm = make_rsm(xrdml_rsm, ref=(0, 0, 3))
+    rsm.qx[0] = rsm.qz[0] - 4  # coplanar maps have qx = 0, so make up something
+    rsm.plotQ(20, 20, 3, 0, in_plane=True)
+    assert rsm.gridder.yaxis[0] == pytest.approx(rsm.qx[0].min())
+
+
+def test_labels_have_bars_over_negative_indices():
+    rsm = ReciprocalSpaceMap((1, 0, 3), (-1, 1, 0), (0, 0, 1), "STO")
+    assert _q_label(rsm.iHKL) == r"$q_{[\bar{1}10]}$"
+
+
+def test_plot2d_on_given_axes(ras):
+    fig, ax = plt.subplots()
+    assert ras.plot2d(ax=ax, levels=5) is ax
+    assert ax.get_xlabel() == r"$\omega$"
 
 
 # -- substrates -----------------------------------------------------------------

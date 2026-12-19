@@ -102,3 +102,27 @@ Results were checked by recording the full output of the original X-ray code
 - **Noticed, not changed:** `.ras` intensities are about 60 times lower than counts per
   second for the sample map, because they are divided by points / speed instead of
   step / speed. Changing that would shift your contour levels.
+
+## REFACTOR: give ReciprocalSpaceMap one loading path
+
+- **What:** `load_sub` and `load_film` now share one code path, and the class is fully
+  documented.
+- **Why:** the two methods had drifted apart, and several options did not work.
+- **Results: these change.**
+  - A second `load_sub` aligns the new map to its own peak. Before, it crashed, or
+    silently reused the Q values of the first map if both had the same shape.
+  - `plotQ` with several maps could cut off the upper end of the range, if one map
+    extended it at both ends. It now always shows everything.
+  - `plotQ(in_plane=True)` uses the range of qx. Before, it used that of qz, which gave
+    an empty plot or an error.
+  - Everything else is identical.
+- **Now works:** `plotQ` without `nlev`; `plotQ(ax=ax)` and `plot2d(ax=ax)`; passing
+  `delta` or `verbose` when creating the map; `verbose=True` with matplotlib 3.10;
+  `pathlib` paths; correct `filename` for paths such as `../data/map.ras`.
+- **New options:** `wavelength` when creating the map, and `frange` in `load_sub`.
+- **Removed, because nothing used them:** `h`, `k`, `l`, `omCorr`, `ttCorr`,
+  `multi_file`, `maxInt` (it held an array index, not an intensity) and
+  `initialise_substrate()`. Stray prints are gone too.
+- **Noticed, not changed:** the default wavelength is 1.5398 angstrom, while Cu
+  K-alpha1 is 1.5406. The old code asked for the K-alpha doublet, but a fixed energy
+  overrode it. Use `wavelength="CuKa1"` if you want the exact value.
