@@ -1,11 +1,8 @@
 import numpy as np
-import refnx.util.general as general
-import refnx.util.ErrorProp as EP
 import xml.etree.ElementTree as et
-from refnx.dataset import ReflectDataset
 import re
 from itertools import islice
-from epytaxy.xray import RigakuFileRASX
+from epytaxy.xray.xrd import RigakuFileRASX
 
 # mm
 XRR_BEAMWIDTH_SD = 0.019449
@@ -37,7 +34,21 @@ def reduce_xray(f, bkg=None, scale=None, sample_length=None, clip=0):
     -------
     dataset: refnx.dataset.ReflectDataset
         The specular reflectivity as a function of momentum transfer, Q.
+
+    Notes
+    -----
+    This is the only function here that needs `refnx`, which is an optional
+    dependency: ``pip install epytaxy[xrr]``.
     """
+    try:
+        import refnx.util.ErrorProp as EP
+        import refnx.util.general as general
+        from refnx.dataset import ReflectDataset
+    except ImportError as e:
+        raise ImportError(
+            "reduce_xray needs the refnx package. Install it with `pip install refnx`."
+        ) from e
+
     if f.endswith(".xrdml"):
         spec = parse_xrdml_file(f)
     elif f.endswith(".ras"):

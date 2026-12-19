@@ -28,3 +28,13 @@ Results were checked by recording the full output of the original X-ray code
   `synthetic.py` writes small made-up ones. They cannot prove that every real
   instrument file loads.
 - **Results:** no change, tests only.
+
+## FIX: restore the epytaxy.xray imports and make refnx optional
+
+- **What:** `from epytaxy.xray import ReciprocalSpaceMap` (and `ras_file`,
+  `xrdml_file`, `reduce_xray`, ...) works again. `parse_rasx_file` is now exported
+  too. `refnx` is only imported when `reduce_xray` is called, and is declared as an
+  optional extra: `pip install epytaxy[xrr]`.
+- **Why:** commit `ef0f82b` emptied `xray/__init__.py`, which the README, the
+  notebooks and `xrr.py` all relied on. `refnx` was needed but never declared.
+- **Results:** no change.
