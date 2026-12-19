@@ -67,3 +67,15 @@ Results were checked by recording the full output of the original X-ray code
 - **Why:** it held four unrelated things, which made it hard to find or change any one.
 - **Compatibility:** `from epytaxy.xray.xrd import ...` still works.
 - **Results:** no change.
+
+## REFACTOR: look substrates up in a table
+
+- **What:** the substrate crystals moved from an `if`/`elif` chain to a table in
+  `substrates.py`. You can also pass your own `xrayutilities` crystal as
+  `substrate_mat`. The YAlO3 reminder is now a warning instead of a print.
+- **Why:** adding a substrate now takes one line, and a mistyped name gives an error
+  listing the valid ones instead of an `UnboundLocalError`.
+- **Noticed, not changed:** the atom sites for YAO, the scandates, LNO and the
+  Sr2AlTaO6 part of LSAT are incomplete. Peak positions are unaffected, but
+  `StructureFactor` raises an error for them, as it did before.
+- **Results:** no change.

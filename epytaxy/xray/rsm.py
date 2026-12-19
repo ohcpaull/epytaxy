@@ -8,6 +8,7 @@ import xrayutilities as xu
 from matplotlib.colors import ListedColormap
 
 from epytaxy.xray.rigaku import RigakuFileRASX
+from epytaxy.xray.substrates import get_substrate
 
 
 class ReciprocalSpaceMap:
@@ -30,8 +31,9 @@ class ReciprocalSpaceMap:
         the x-ray propagation direction.
     oop_hkl         :   3-tuple
         Reciprocal lattice vector of the out-of-plane substrate normal direction.
-    substrate_mat   :   str, {"STO", "LAO", "LSAT", "YAO"}
-        Abbreviation of substrate compound
+    substrate_mat   :   str or xrayutilities.materials.Crystal
+        Abbreviation of the substrate compound (see `epytaxy.xray.substrates`), or
+        your own crystal.
     filepath        :   str, optional
         Filepath for the reciprocal space map file. If None, this loads an empty
         ReciprocalSpaceMap that can be populated with the `self.load_sub`
@@ -492,129 +494,8 @@ class ReciprocalSpaceMap:
         return array[idx]
 
     def initialise_substrate(self, geometry="hi_lo", **kwargs):
-        La = xu.materials.elements.La
-        Al = xu.materials.elements.Al
-        O = xu.materials.elements.O2m
-        Sr = xu.materials.elements.Sr
-        Ti = xu.materials.elements.Ti
-        Ta = xu.materials.elements.Ta
-        Y = xu.materials.elements.Y
-        Dy = xu.materials.elements.Dy
-        Tb = xu.materials.elements.Tb
-        Gd = xu.materials.elements.Gd
-        Sm = xu.materials.elements.Sm
-        Sc = xu.materials.elements.Sc
-        Nd = xu.materials.elements.Nd
-        Li = xu.materials.elements.Li
-        Nb = xu.materials.elements.Nb
-
         energy = 1240 / 0.154
-
-        if self.substrateMat == "LAO":
-            substrate = xu.materials.Crystal(
-                "LaAlO3",
-                xu.materials.SGLattice(
-                    221, 3.784, atoms=[La, Al, O], pos=["1a", "1b", "3c"]
-                ),
-            )
-        elif self.substrateMat == "STO":
-            substrate = xu.materials.SrTiO3
-        elif (
-            self.substrateMat == "LSAT"
-        ):  # need to make an alloy of LaAlO3 and Sr2AlTaO6
-            mat1 = xu.materials.Crystal(
-                "LaAlO3",
-                xu.materials.SGLattice(
-                    221, 3.79, atoms=[La, Al, O], pos=["1a", "1b", "3c"]
-                ),
-            )
-            mat2 = xu.materials.Crystal(
-                "Sr2AlTaO6",
-                xu.materials.SGLattice(
-                    221, 3.898, atoms=[Sr, Al, Ta, O], pos=["8c", "4a", "4b", "24c"]
-                ),
-            )
-            substrate = xu.materials.CubicAlloy(mat1, mat2, 0.71)
-
-        elif self.substrateMat == "YAO":
-            print(
-                "Warning: YAlO3 is an orthorhombic substrate. Remember to take this into account\
-                when inputting measured RSM reflections."
-            )
-            substrate = xu.materials.Crystal(
-                "YAlO3",
-                xu.materials.SGLattice(
-                    62, 5.18, 5.33, 7.37, atoms=[Y, Al, O], pos=["4c", "4b", "4c", "8d"]
-                ),
-            )
-
-        elif self.substrateMat == "DSO":
-            substrate = xu.materials.Crystal(
-                "DyScO3",
-                xu.materials.SGLattice(
-                    62,
-                    5.44,
-                    5.717,
-                    7.903,
-                    atoms=[Dy, Sc, O],
-                    pos=["4c", "4b", "4c", "8d"],
-                ),
-            )
-        elif self.substrateMat == "TSO":
-            substrate = xu.materials.Crystal(
-                "TbScO3",
-                xu.materials.SGLattice(
-                    62,
-                    5.466,
-                    5.731,
-                    7.917,
-                    atoms=[Tb, Sc, O],
-                    pos=["4c", "4b", "4c", "8d"],
-                ),
-            )
-        elif self.substrateMat == "GSO":
-            substrate = xu.materials.Crystal(
-                "GdScO3",
-                xu.materials.SGLattice(
-                    62,
-                    5.48,
-                    5.746,
-                    7.932,
-                    atoms=[Gd, Sc, O],
-                    pos=["4c", "4b", "4c", "8d"],
-                ),
-            )
-        elif self.substrateMat == "SSO":
-            substrate = xu.materials.Crystal(
-                "SmScO3",
-                xu.materials.SGLattice(
-                    62,
-                    5.527,
-                    5.758,
-                    7.965,
-                    atoms=[Sm, Sc, O],
-                    pos=["4c", "4b", "4c", "8d"],
-                ),
-            )
-        elif self.substrateMat == "NSO":
-            substrate = xu.materials.Crystal(
-                "NdScO3",
-                xu.materials.SGLattice(
-                    62,
-                    5.575,
-                    5.776,
-                    8.003,
-                    atoms=[Nd, Sc, O],
-                    pos=["4c", "4b", "4c", "8d"],
-                ),
-            )
-        elif self.substrateMat == "LNO":
-            substrate = xu.materials.Crystal(
-                "LiNbO3",
-                xu.materials.SGLattice(
-                    161, 5.14829, 13.8631, atoms=[Li, Nb, O], pos=["6a", "6a", "18b"]
-                ),
-            )
+        substrate = get_substrate(self.substrateMat)
         hxrd = xu.HXRD(
             substrate.Q(int(self.iHKL[0]), int(self.iHKL[1]), int(self.iHKL[2])),
             substrate.Q(int(self.oHKL[0]), int(self.oHKL[1]), int(self.oHKL[2])),

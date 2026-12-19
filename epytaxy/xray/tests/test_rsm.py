@@ -8,6 +8,7 @@ before the 2026 refactor (commit f1cfdc9), so they pin the results down.
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+import xrayutilities as xu
 
 from epytaxy.xray import ReciprocalSpaceMap
 
@@ -122,3 +123,14 @@ def test_substrate_plane_spacing(name, d002):
     assert make_rsm(substrate=name).substrate.planeDistance(0, 0, 2) == pytest.approx(
         d002, abs=1e-4
     )
+
+
+def test_unknown_substrate():
+    with pytest.raises(ValueError, match="Unknown substrate 'XYZ'.*DSO.*STO"):
+        make_rsm(substrate="XYZ")
+
+
+def test_own_crystal_as_substrate(xrdml_rsm, xrdml):
+    crystal = xu.materials.Crystal("mine", xu.materials.SGLattice(221, 3.905))
+    rsm = make_rsm(xrdml_rsm, ref=(0, 0, 3), substrate=crystal)
+    assert rsm.delta == pytest.approx(xrdml.delta, abs=1e-6)
