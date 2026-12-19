@@ -388,133 +388,126 @@ class ReciprocalSpaceMap:
         array = np.asarray(array)
         return array[np.abs(array - value).argmin()]
 
-    def fit_zoom_peak(self, angPlot, *kwargs):
+    # -- peak fitting -------------------------------------------------------------
 
-        yminInd = (np.abs(self.tt[:, 0] - angPlot.get_ylim()[0])).argmin()
-        ymaxInd = (np.abs(self.tt[:, 0] - angPlot.get_ylim()[1])).argmin()
-        xminInd = (np.abs(self.omega[0, :] - angPlot.get_xlim()[0])).argmin()
-        xmaxInd = (np.abs(self.omega[0, :] - angPlot.get_xlim()[1])).argmin()
+    def fit_zoom_peak(self, angPlot, dataset=0):
+        """
+        Fit a 2D Gaussian to the part of a `plot2d` plot that is currently visible.
 
-        fitRange = [
-            self.data[0, xminInd],
-            self.data[0, xmaxInd],
-            self.data[yminInd, 0],
-            self.data[ymaxInd, 0],
-        ]
+        Zoom in on the peak first. The fit is drawn on the plot as contour lines.
 
-        tupleIndex = np.unravel_index(
-            np.argmax(self.data[yminInd:ymaxInd, xminInd:xmaxInd].flatten()),
-            (len(self.data[yminInd:ymaxInd, 0]), len(self.data[0, xminInd:xmaxInd])),
+        Parameters
+        ----------
+        angPlot : matplotlib.axes.Axes
+            Axes returned by `plot2d`
+        dataset : int
+            Which of the loaded maps to fit
+
+        Returns
+        -------
+        contours : matplotlib.contour.QuadContourSet
+        params : np.ndarray
+            Centre omega, centre 2theta, sigma omega, sigma 2theta, amplitude,
+            background and angle. Also stored as `p`.
+        cov : np.ndarray
+            Covariance matrix of the parameters
+        """
+        contours, self.p, cov = _fit_visible_peak(
+            angPlot,
+            self.omega[dataset],
+            self.tt[dataset],
+            self.data[dataset],
+            sigma=0.1,
         )
+        return contours, self.p, cov
 
-        cropOm = self.omega[yminInd:ymaxInd, xminInd:xmaxInd]
-        cropTT = self.tt[yminInd:ymaxInd, xminInd:xmaxInd]
-        cropData = self.data[yminInd:ymaxInd, xminInd:xmaxInd]
+    def fit_zoom_Qpeak(self, angPlot, verbose=False):
+        """
+        Fit a 2D Gaussian to the part of a `plotQ` plot that is currently visible.
 
-        xC = cropOm[tupleIndex]
-        yC = cropTT[tupleIndex]
-        amp = self.data[tupleIndex]
-        xSigma = 0.1
-        ySigma = 0.1
-        angle = 0
-        background = 1
-        self.p = [xC, yC, xSigma, ySigma, amp, background, angle]
+        Zoom in on the peak first. The fit is drawn on the plot as contour lines.
 
-        fitRange = [
-            self.omega[0, xminInd],
-            self.omega[0, xmaxInd],
-            self.tt[yminInd, 0],
-            self.tt[ymaxInd, 0],
-        ]
-        print(fitRange)
+        The fit uses the binned data, so the widths are only meaningful if the peak is
+        several bins wide. Increase xGrid and yGrid in `plotQ` if it is not.
 
-        fitParams, cov = xu.math.fit.fit_peak2d(
-            self.omega[:, 0],
-            self.tt[:, 0],
-            self.data,
-            self.p,
-            fitRange,
-            xu.math.Gauss2d,
+        Parameters
+        ----------
+        angPlot : matplotlib.axes.Axes
+            Axes returned by the most recent `plotQ`
+        verbose : bool
+            Print the fit parameters
+
+        Returns
+        -------
+        contours : matplotlib.contour.QuadContourSet
+        params : np.ndarray
+            Centre x, centre y, sigma x, sigma y, amplitude, background and angle.
+            Also stored as `p`.
+        cov : np.ndarray
+            Covariance matrix of the parameters
+        """
+        if self.gridder is None:
+            raise ValueError("Call plotQ first: the fit uses its regridded data")
+        x, y = np.meshgrid(self.gridder.xaxis, self.gridder.yaxis)
+        contours, self.p, cov = _fit_visible_peak(
+            angPlot, x, y, self.gridder.data.T, sigma=0.01
         )
-
-        cl = angPlot.contour(
-            self.omega[0, xminInd:xmaxInd],
-            self.tt[yminInd:ymaxInd, 0],
-            np.log10(
-                xu.math.Gauss2d(
-                    self.omega[yminInd:ymaxInd, xminInd:xmaxInd],
-                    self.tt[yminInd:ymaxInd, xminInd:xmaxInd],
-                    *fitParams,
-                )
-            ),
-            8,
-            colors="k",
-            linestyles="solid",
-        )
-
-        return cl, fitParams, cov
-
-    def fit_zoom_Qpeak(self, angPlot, verbose=False, *kwargs):
-
-        yminInd = (np.abs(self.gridder.yaxis[:] - angPlot.get_ylim()[0])).argmin()
-        ymaxInd = (np.abs(self.gridder.yaxis[:] - angPlot.get_ylim()[1])).argmin()
-        xminInd = (np.abs(self.gridder.xaxis[:] - angPlot.get_xlim()[0])).argmin()
-        xmaxInd = (np.abs(self.gridder.xaxis[:] - angPlot.get_xlim()[1])).argmin()
-        crop_qy = self.gridder.xaxis[xminInd:xmaxInd]
-        crop_qz = self.gridder.yaxis[yminInd:ymaxInd]
-        crop_data = self.gridder.data[xminInd:xmaxInd, yminInd:ymaxInd]
-
-        fitRange = [
-            self.gridder.xaxis[xminInd],
-            self.gridder.xaxis[xmaxInd],
-            self.gridder.yaxis[yminInd],
-            self.gridder.yaxis[ymaxInd],
-        ]
-        print(fitRange)
-
-        max_idx = np.unravel_index(
-            np.argmax(crop_data.flatten()), shape=(len(crop_qy), len(crop_qz))
-        )
-
-        crop_qy_mesh, crop_qz_mesh = np.meshgrid(crop_qy, crop_qz)
-        x_mesh, y_mesh = np.meshgrid(self.gridder.xaxis, self.gridder.yaxis)
-        xC = crop_qy[max_idx[0]]
-        yC = crop_qz[max_idx[1]]
-        amp = self.gridder.data[max_idx]
-        xSigma = 0.01
-        ySigma = 0.01
-        angle = 0
-        background = 1
-        self.p = [xC, yC, xSigma, ySigma, amp, background, angle]
-
-        pfit, cov = xu.math.fit.fit_peak2d(
-            x_mesh, y_mesh, self.gridder.data.T, self.p, fitRange, xu.math.Gauss2d
-        )
-
         if verbose:
-            print("------------- DEBUGGING -----------")
-            print("QxGrid size = " + str(crop_qy_mesh.shape))
-            print("QzGrid size = " + str(crop_qz_mesh.shape))
-            print("cropData size = " + str(crop_data.shape))
-            print("fit params = " + str(pfit))
+            print(f"fit params = {self.p}")
+        return contours, self.p, cov
 
-        cl = angPlot.contour(
-            self.gridder.xaxis,
-            self.gridder.yaxis,
-            xu.math.Gauss2d(x_mesh, y_mesh, *pfit),
-            levels=8,
-            colors="k",
-            linestyles="solid",
-        )
-
-        return cl, pfit, cov
+    # -- export -------------------------------------------------------------------
 
     def to_csv(self, fname=None):
-        if fname is None:
-            fname = self.filename + "_CSVoutput.csv"
+        """
+        Save omega, 2theta and intensity as columns of a .csv file.
 
-        tmp = np.array([self.omega.flatten(), self.tt.flatten(), self.data.flatten()])
-        np.savetxt(fname, tmp, delimiter=",")
+        All loaded maps are written to the same file, one after the other.
+
+        Parameters
+        ----------
+        fname : str or os.PathLike, optional
+            The default is the name of the substrate file followed by
+            "_CSVoutput.csv", in the current directory.
+        """
+        if fname is None:
+            fname = f"{self.filename}_CSVoutput.csv"
+        columns = [
+            np.concatenate([a.ravel() for a in arrays])
+            for arrays in (self.omega, self.tt, self.data)
+        ]
+        np.savetxt(
+            fname,
+            np.column_stack(columns),
+            delimiter=",",
+            header="omega,two_theta,intensity",
+            comments="",
+        )
+
+
+def _fit_visible_peak(ax, x, y, z, sigma):
+    """
+    Fit a 2D Gaussian to the points within the limits of `ax` and draw it there.
+
+    `x`, `y` and `z` are 2D arrays of the same shape, and `sigma` is the first guess
+    for both widths. Returns the contours, the parameters and their covariance.
+    """
+    limits = {"xlim": ax.get_xlim(), "ylim": ax.get_ylim()}
+    xlim, ylim = sorted(limits["xlim"]), sorted(limits["ylim"])
+    visible = (x > xlim[0]) & (x < xlim[1]) & (y > ylim[0]) & (y < ylim[1])
+    if np.count_nonzero(visible) < 8:
+        raise ValueError("Too few points are visible to fit a peak. Zoom out a little.")
+
+    peak = np.unravel_index(np.argmax(np.where(visible, z, -np.inf)), z.shape)
+    start = [x[peak], y[peak], sigma, sigma, z[peak], 1, 0]
+    params, cov = xu.math.fit.fit_peak2d(
+        x, y, z, start, [*xlim, *ylim], xu.math.Gauss2d
+    )
+    contours = ax.contour(
+        x, y, xu.math.Gauss2d(x, y, *params), levels=8, colors="k", linestyles="solid"
+    )
+    ax.set(**limits)  # drawing the contours can change the limits
+    return contours, params, cov
 
 
 def _white_background_cmap():

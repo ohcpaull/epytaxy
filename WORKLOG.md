@@ -126,3 +126,19 @@ Results were checked by recording the full output of the original X-ray code
 - **Noticed, not changed:** the default wavelength is 1.5398 angstrom, while Cu
   K-alpha1 is 1.5406. The old code asked for the K-alpha doublet, but a fixed energy
   overrode it. Use `wavelength="CuKa1"` if you want the exact value.
+
+## FIX: repair peak fitting and CSV export of reciprocal space maps
+
+- **What:** `fit_zoom_peak`, `fit_zoom_Qpeak` and `to_csv` work again. The two fits
+  share one function.
+- **Why:** `fit_zoom_peak` and `to_csv` crashed. `fit_zoom_Qpeak` started from a wrong
+  amplitude, because it looked up the peak in the wrong grid cell.
+- **Results: these change.**
+  - **`fit_zoom_Qpeak` can give different, better fits.** On the sample `.ras` map the
+    misfit is now about 3,500 times smaller. The centre moved by less than 0.001, but
+    the in-plane width halved and the amplitude went from 35,000 to 125,000. With fewer
+    bins, the old fit missed the peak completely. The sample `.xrdml` map gives the
+    same centre and nearly the same widths. **Please recheck earlier peak widths.**
+  - `to_csv` writes columns (`omega,two_theta,intensity`) instead of three long rows.
+- **Note:** this fit uses binned data, so widths depend on `xGrid` and `yGrid` if the
+  peak is only a few bins wide.

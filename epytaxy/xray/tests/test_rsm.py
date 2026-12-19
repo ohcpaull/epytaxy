@@ -14,6 +14,7 @@ import xrayutilities as xu
 
 from epytaxy.xray import ReciprocalSpaceMap
 from epytaxy.xray.rsm import _q_label
+from epytaxy.xray.rsm_files import RSMData
 from epytaxy.xray.tests import synthetic
 
 
@@ -201,6 +202,87 @@ def test_plot2d_on_given_axes(ras):
     fig, ax = plt.subplots()
     assert ras.plot2d(ax=ax, levels=5) is ax
     assert ax.get_xlabel() == r"$\omega$"
+
+
+# -- peak fitting and export ------------------------------------------------------
+
+PEAK = dict(centre=(0.10, 3.20), sigma=(0.02, 0.03), amplitude=500.0, background=2.0)
+
+
+@pytest.fixture
+def gaussian_map():
+    """A map with one Gaussian peak at known coordinates, and a brighter one outside."""
+    y, z = np.meshgrid(np.linspace(-0.3, 0.3, 61), np.linspace(3, 3.6, 61))
+
+    def gauss(centre, sigma, amplitude):
+        return amplitude * np.exp(
+            -(((y - centre[0]) / sigma[0]) ** 2 + ((z - centre[1]) / sigma[1]) ** 2) / 2
+        )
+
+    intensity = (
+        PEAK["background"]
+        + gauss(PEAK["centre"], PEAK["sigma"], PEAK["amplitude"])
+        + gauss((-0.2, 3.5), (0.02, 0.02), 5000)
+    )
+    rsm = make_rsm()
+    rsm._add(RSMData(y, z, intensity, q=(np.zeros_like(y), y, z)))
+    return rsm
+
+
+def check_fit(ax, rsm, result):
+    contours, p, cov = result
+    assert contours.axes is ax
+    assert p[:2] == pytest.approx(PEAK["centre"], abs=1e-4)
+    assert np.abs(p[2:4]) == pytest.approx(PEAK["sigma"], rel=1e-2)
+    assert p[4] == pytest.approx(PEAK["amplitude"], rel=1e-2)
+    assert p[5] == pytest.approx(PEAK["background"], abs=0.1)
+    assert cov.shape == (7, 7)
+    assert rsm.p is p
+    assert ax.get_xlim() == (0.0, 0.2)  # the zoom is left alone
+
+
+def test_fit_visible_peak_in_q(gaussian_map):
+    _, ax = gaussian_map.plotQ(61, 61, 4, 0)
+    ax.set(xlim=(0.0, 0.2), ylim=(3.05, 3.35))
+    check_fit(ax, gaussian_map, gaussian_map.fit_zoom_Qpeak(ax))
+
+
+def test_fit_visible_peak_in_angles(gaussian_map):
+    """The fit does not care about units, so the same map serves as angles."""
+    ax = gaussian_map.plot2d()
+    ax.set(xlim=(0.0, 0.2), ylim=(3.05, 3.35))
+    check_fit(ax, gaussian_map, gaussian_map.fit_zoom_peak(ax))
+
+
+def test_fit_measured_substrate_peak(xrdml):
+    """The brightest peak of the plotted map is the aligned substrate."""
+    _, ax = xrdml.plotQ(120, 120, 4, 0)
+    qz = 3 * 2 * np.pi / 3.905
+    ax.set(xlim=(-0.05, 0.05), ylim=(qz - 0.05, qz + 0.05))
+    _, p, _ = xrdml.fit_zoom_Qpeak(ax)
+    assert p[:2] == pytest.approx((0, qz), abs=2e-3)
+
+
+def test_fit_needs_a_plot_and_some_points(gaussian_map):
+    ax = gaussian_map.plot2d()
+    with pytest.raises(ValueError, match="Call plotQ first"):
+        gaussian_map.fit_zoom_Qpeak(ax)
+    ax.set(xlim=(0.1, 0.1001), ylim=(3.2, 3.2001))
+    with pytest.raises(ValueError, match="Too few points"):
+        gaussian_map.fit_zoom_peak(ax)
+
+
+def test_to_csv(ras, tmp_path, monkeypatch):
+    ras.to_csv(tmp_path / "map.csv")
+    with open(tmp_path / "map.csv") as f:
+        assert f.readline().strip() == "omega,two_theta,intensity"
+    columns = np.loadtxt(tmp_path / "map.csv", delimiter=",", skiprows=1).T
+    for column, original in zip(columns, (ras.omega, ras.tt, ras.data)):
+        np.testing.assert_allclose(column, original[0].ravel())
+
+    monkeypatch.chdir(tmp_path)
+    ras.to_csv()
+    assert (tmp_path / "P0142OP_RSM_002_CSVoutput.csv").exists()
 
 
 # -- substrates -----------------------------------------------------------------
