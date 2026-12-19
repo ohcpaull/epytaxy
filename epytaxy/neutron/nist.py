@@ -57,7 +57,8 @@ class NIST_TripleAxis:
 
         fig, ax = plt.subplots()
 
-        ax.plot(getattr(self.cat, axis), self.cts / self.cat.bm2_time, **kwargs)
+        seconds = 60 * self.cat.mins
+        ax.plot(getattr(self.cat, axis), self.cts / seconds, **kwargs)
         ax.set(xlabel=axis, ylabel="Counts/sec")
         return fig, ax
 

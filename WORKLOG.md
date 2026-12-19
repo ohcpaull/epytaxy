@@ -212,3 +212,9 @@ Results were checked by recording the full output of the original X-ray code
 - **Results: these can change.** Before, both cases gave arbitrary numbers without any
   message. A blank line at the end of a file added a point that was never measured.
   Files with complete lines give the same values as before.
+
+## FIX: plot BT4 scans in counts per second
+
+- **What:** `NIST_TripleAxis.plot()` works, and shows counts per second.
+- **Why:** it looked for the counting time under the name used in TAIPAN files. BT4 files
+  have it in minutes, so it is converted.

@@ -251,3 +251,11 @@ def test_bt4_lines_without_data(tmp_path):
         scan = NIST_TripleAxis(str(path))
     np.testing.assert_allclose(scan.q_x, X)
     np.testing.assert_allclose(scan.cts, counts(0))
+
+
+def test_bt4_plot_shows_counts_per_second(tmp_path):
+    path = synthetic.write_bt4(tmp_path, 43, X, 0.5, counts(0), minutes=0.5)
+    _, ax = NIST_TripleAxis(str(path)).plot()
+    np.testing.assert_allclose(ax.lines[0].get_xdata(), X)
+    np.testing.assert_allclose(ax.lines[0].get_ydata(), counts(0) / 30)
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("qx", "Counts/sec")
