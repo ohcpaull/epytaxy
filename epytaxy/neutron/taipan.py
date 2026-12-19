@@ -12,12 +12,15 @@ import re
 from contextlib import contextmanager
 
 import h5py
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from lmfit import Parameter
 
-from epytaxy.neutron.linescans import LinescanRSM, average_neighbour_difference
+from epytaxy.neutron.linescans import (
+    LinescanRSM,
+    average_neighbour_difference,
+    get_axes,
+)
 from epytaxy.spm.utils import Gauss2d, angle_between
 
 
@@ -151,7 +154,7 @@ class TaipanNexus(object):
         if axis is None:
             axis = self.scan_axis[0]
 
-        fig, ax = plt.subplots()
+        fig, ax = get_axes(fig, ax)
 
         ax.plot(getattr(self.cat, axis), self.cts / self.cat.bm2_time, **kwargs)
         ax.set(xlabel=axis, ylabel="Counts/sec")

@@ -218,3 +218,8 @@ Results were checked by recording the full output of the original X-ray code
 - **What:** `NIST_TripleAxis.plot()` works, and shows counts per second.
 - **Why:** it looked for the counting time under the name used in TAIPAN files. BT4 files
   have it in minutes, so it is converted.
+
+## FIX: draw neutron plots on the axes that are given
+
+- **What:** `plot(ax=ax)` and `plot(fig=fig)` of the neutron classes draw where you ask.
+- **Why:** both arguments were accepted but ignored, and a new figure was made.

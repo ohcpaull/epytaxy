@@ -259,3 +259,19 @@ def test_bt4_plot_shows_counts_per_second(tmp_path):
     np.testing.assert_allclose(ax.lines[0].get_xdata(), X)
     np.testing.assert_allclose(ax.lines[0].get_ydata(), counts(0) / 30)
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("qx", "Counts/sec")
+
+
+# -- plotting on existing axes ----------------------------------------------------
+
+
+@both_instruments
+def test_plots_use_the_given_axes(instrument, tmp_path):
+    rsm = make_map(instrument, tmp_path)
+    fig, (left, right) = plt.subplots(1, 2)
+    assert rsm.scans[0].plot(ax=left) == (fig, left)
+    assert rsm.plot(rsm.Q_AXES[0], rsm.Q_AXES[2], ax=right) == (fig, right)
+    assert left.lines and right.collections
+
+    fig = plt.figure()
+    _, ax = rsm.scans[0].plot(fig=fig)
+    assert fig.axes == [ax]

@@ -137,6 +137,8 @@ class LinescanRSM:
         ----------
         axis_1, axis_2 : str, optional
             Which of `Q_AXES` to show along x and y
+        fig, ax : matplotlib Figure and Axes, optional
+            Where to plot. By default, a new figure is made.
         log : bool
             Plot the logarithm of the counts
         **kwargs
@@ -148,7 +150,7 @@ class LinescanRSM:
         """
         axis_1 = axis_1 or self.PLOT_AXES[0]
         axis_2 = axis_2 or self.PLOT_AXES[1]
-        fig, ax = plt.subplots()
+        fig, ax = get_axes(fig, ax)
         z = np.log10(self.data["cts"]) if log else self.data["cts"]
 
         cs = ax.contourf(self.data[axis_1], self.data[axis_2], z, **kwargs)
@@ -156,6 +158,13 @@ class LinescanRSM:
         fig.colorbar(cs, label="Counts", ax=ax, shrink=0.9)
 
         return fig, ax
+
+
+def get_axes(fig=None, ax=None):
+    """The given axes, or those of the given figure, or else new ones."""
+    if ax is None:
+        ax = (fig or plt.figure()).gca()
+    return ax.figure, ax
 
 
 def average_neighbour_difference(array):

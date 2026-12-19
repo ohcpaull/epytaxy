@@ -3,10 +3,13 @@ import re
 import warnings
 
 import dateutil.parser
-import matplotlib.pyplot as plt
 import numpy as np
 
-from epytaxy.neutron.linescans import LinescanRSM, average_neighbour_difference
+from epytaxy.neutron.linescans import (
+    LinescanRSM,
+    average_neighbour_difference,
+    get_axes,
+)
 
 
 class NIST_TripleAxis:
@@ -55,7 +58,7 @@ class NIST_TripleAxis:
         if axis is None:
             axis = self.scan_axis[0]
 
-        fig, ax = plt.subplots()
+        fig, ax = get_axes(fig, ax)
 
         seconds = 60 * self.cat.mins
         ax.plot(getattr(self.cat, axis), self.cts / seconds, **kwargs)
