@@ -119,3 +119,22 @@ def test_thz_angles(tmp_path):
 def test_thz_by_number(tmp_path):
     synthetic.write_thz(tmp_path / "run_12.dat", TIME, np.sin(TIME))
     np.testing.assert_allclose(THz(12, tmp_path).data["Efield"], np.sin(TIME))
+
+
+def test_thz_fft(tmp_path):
+    """Two pulses with different frequencies: the bounds select which one is seen."""
+    time = 0.05 * np.arange(200)
+    field = np.where(time < 4.99, np.sin(2 * np.pi * 2 * time), 0)
+    field += np.where(time > 4.99, 3 * np.sin(2 * np.pi * 4 * time), 0)
+    synthetic.write_thz(tmp_path / "a.dat", time, field)
+    thz = THz("a.dat", data_dir=tmp_path)
+
+    def strongest(bounds):
+        frequency, intensity = thz.fixed_fft(bounds)
+        assert len(frequency) == len(intensity)
+        return frequency[np.abs(intensity).argmax()]
+
+    assert strongest((0, 4.99)) == pytest.approx(2000)  # GHz
+    assert strongest((4.99, 10)) == pytest.approx(4000)
+    assert strongest(None) == pytest.approx(4000)
+    assert thz.fft["frequency"][0] == pytest.approx(1e3 / 10)  # one period in 10 ps

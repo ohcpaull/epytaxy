@@ -230,3 +230,13 @@ Results were checked by recording the full output of the original X-ray code
   of `SIGMAX`, `SIGMAY`, `AMP`, `BACKGROUND` and `ANGLE`, as numbers or `lmfit` parameters.
 - **Why:** `params` always caused an error.
 - **Results:** no change without `params`.
+
+## FIX: apply the bounds in THz.fixed_fft
+
+- **What:** `THz.fixed_fft(bounds)` transforms only the data within `bounds`.
+- **Why:** it transformed the whole signal, but calculated the frequencies as if it had
+  been cut.
+- **Results: these change. Please redo spectra made with `fixed_fft`.**
+  - With bounds, both the spectrum and its frequencies were wrong.
+  - Without bounds, the frequencies were slightly too high (by 1 % for 100 points).
+  - `interactive_fft` was correct, and has not changed.

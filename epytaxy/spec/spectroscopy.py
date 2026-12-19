@@ -322,18 +322,32 @@ class THz:
         self.fig.show()
 
     def fixed_fft(self, bounds=None):
+        """
+        Fourier transform of the electric field.
 
-        if bounds == None:
-            bounds = (self.data["time"].values[0], self.data["time"].values[-1])
+        Parameters
+        ----------
+        bounds : (float, float), optional
+            Only use the data between these times (ps). By default, all of it is used.
 
-        self.idx1, self.idx2 = np.searchsorted(
-            self.data["time"], (bounds[0], bounds[1])
-        )
+        Returns
+        -------
+        frequency : np.ndarray
+            Frequencies in GHz
+        intensity : np.ndarray
+            The complex Fourier components
+        """
+        time = self.data["time"].values
+        self.idx1, self.idx2 = 0, len(time)
+        if bounds is not None:
+            self.idx1, self.idx2 = np.searchsorted(time, bounds)
+
         N = self.idx2 - self.idx1
-        dt = self.data["time"][1] - self.data["time"][0]
+        dt = time[1] - time[0]
+        Ecrop = self.data["Efield"].values[self.idx1 : self.idx2]
         self.fft = {
             "frequency": fftfreq(N, dt / 1e12)[1 : N // 2] / 1e9,
-            "intensity": fft(self.data["Efield"].values)[1 : N // 2],
+            "intensity": fft(Ecrop)[1 : N // 2],
         }
         return (self.fft["frequency"], self.fft["intensity"])
 
