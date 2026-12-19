@@ -11,6 +11,7 @@ import pytest
 import xrayutilities as xu
 
 from epytaxy.xray import ReciprocalSpaceMap
+from epytaxy.xray.tests import synthetic
 
 
 def make_rsm(filepath=None, ref=(0, 0, 2), substrate="STO", **kwargs):
@@ -65,14 +66,34 @@ def test_substrate_peak_sits_on_the_expected_reflection(name, order, request):
     assert qz == pytest.approx(order * 2 * np.pi / 3.905, abs=5e-3)
 
 
-def test_xrdml_film_lands_on_the_substrate(xrdml_rsm):
+@pytest.mark.parametrize("fixture, order", [("ras_rsm", 2), ("xrdml_rsm", 3)])
+def test_film_lands_on_the_substrate(fixture, order, request):
     """The same file loaded as substrate and film must give the same map."""
-    rsm = make_rsm(xrdml_rsm, ref=(0, 0, 3))
-    rsm.load_film(xrdml_rsm)
+    path = request.getfixturevalue(fixture)
+    rsm = make_rsm(path, ref=(0, 0, order))
+    rsm.load_film(path)
     assert len(rsm.data) == 2
-    np.testing.assert_array_equal(rsm.qy[0], rsm.qy[1])
-    np.testing.assert_array_equal(rsm.qz[0], rsm.qz[1])
+    np.testing.assert_array_equal(rsm.data[0], rsm.data[1])
+    np.testing.assert_allclose(rsm.qy[0], rsm.qy[1])
+    np.testing.assert_allclose(rsm.qz[0], rsm.qz[1])
+    assert peak_q(rsm, 1) == pytest.approx(peak_q(rsm, 0))
 
+
+def test_rasx_substrate_and_film(tmp_path):
+    """A made-up .rasx map of a peak placed on STO (002)."""
+    omega, two_theta = 22.5 + 0.05 * np.arange(21), 45.5 + 0.1 * np.arange(21)
+    tt, om0 = np.meshgrid(two_theta, omega, indexing="ij")
+    om = om0 + (tt - two_theta[0]) / 2
+    counts = 1 + 1e4 * np.exp(
+        -(((om - 23.3) / 0.05) ** 2) - ((tt - 46.5) / 0.1) ** 2
+    )
+    path = synthetic.write_rasx(
+        tmp_path / "map.rasx", counts.T, two_theta[0], 0.1, omegas=omega
+    )
+    rsm = make_rsm(path)
+    rsm.load_film(path)
+    for i in (0, 1):
+        assert peak_q(rsm, i) == pytest.approx((0, 4 * np.pi / 3.905), abs=0.01)
 
 def test_empty_map_has_a_substrate_but_no_data():
     rsm = make_rsm()

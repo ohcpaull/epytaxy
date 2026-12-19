@@ -79,3 +79,26 @@ Results were checked by recording the full output of the original X-ray code
   Sr2AlTaO6 part of LSAT are incomplete. Peak positions are unaffected, but
   `StructureFactor` raises an error for them, as it did before.
 - **Results:** no change.
+
+## FIX: read all RSM files into one layout, so film maps line up
+
+- **What:** the file readers moved out of `ReciprocalSpaceMap` into `rsm_files.py`.
+  They all return the same thing: omega, 2theta and intensity arrays of equal shape.
+- **Why:** the readers did not agree on the order of the axes.
+- **Results: these change.**
+  - **`.ras` maps loaded with `load_film` were plotted in the wrong place.** Loading
+    one file as both substrate and film moved the peak from qz = 3.218 to 2.871; now
+    the two coincide. **Please recheck any earlier figure made this way.** The same
+    went for `.ras` maps in which only the detector moves, even as a substrate.
+  - `.rasx` maps now load, as substrate or film. Before, the first crashed and the
+    second was not supported. This was only tested on made-up files.
+  - Everything else is identical.
+- **Other changes:**
+  - Maps made of omega scans, and unknown file types, now give a clear error.
+  - `rsm.meta` now also holds the scan axis, step, speed and length. These replace
+    `rsm.scan_axis`, `step_size`, `measure_speed` and `data_count`.
+  - `rsm.file`, `axis_raw`, `data_raw` and the per-format methods (`rsm.ras_file()`
+    and so on) are gone. Use `epytaxy.xray.rsm_files.read_rsm(path)` instead.
+- **Noticed, not changed:** `.ras` intensities are about 60 times lower than counts per
+  second for the sample map, because they are divided by points / speed instead of
+  step / speed. Changing that would shift your contour levels.

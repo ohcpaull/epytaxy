@@ -1,13 +1,14 @@
 """X-ray diffraction reciprocal space maps."""
 
 import os
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import xrayutilities as xu
 from matplotlib.colors import ListedColormap
 
-from epytaxy.xray.rigaku import RigakuFileRASX
+from epytaxy.xray.rsm_files import read_rsm
 from epytaxy.xray.substrates import get_substrate
 
 
@@ -72,9 +73,6 @@ class ReciprocalSpaceMap:
         self.p = []
         self.substrateMat = substrate_mat
         self.rsmRef = ref_hkl
-        self.data_raw = []
-        self.axis_raw = []
-        self.omega1D = []
         self._num_datasets = 0
 
         [self.substrate, self.hxrd] = self.initialise_substrate(wl="CuKa12", **kwargs)
@@ -87,47 +85,17 @@ class ReciprocalSpaceMap:
         self.filepath = filepath
         if filepath is None:
             self.filepath = self.open_dialogue()  # open GUI for user to select file
-        b = self.filepath.index(
-            "."
-        )  # find the period that separates filename and extension
-        a = self.filepath.rfind(
-            "/"
-        )  # find the slash that separates the directory and filename
-        ext = self.filepath.split(".")[
-            -1
-        ]  # get extension and determine whether it is RAS or XRDML
-        self.filename = self.filepath[(a + 1) : (b)]
+        self.filename = Path(self.filepath).stem
 
-        if ext == "xrdml":
-            omega, tt, data = self.xrdml_file(self.filepath)
-            self.omega.append(omega)
-            self.tt.append(tt)
-            self.data.append(data)
+        scan = read_rsm(self.filepath)
+        self.meta = scan.metadata
+        self.omega.append(scan.omega)
+        self.tt.append(scan.two_theta)
+        self.data.append(scan.intensity)
+        if scan.q is None:
             self.p, [qx, qy, qz] = self.align_sub_peak(delta=delta, verbose=verbose)
-        elif ext == "ras":
-            omega, tt, data = self.ras_file(self.filepath)
-            self.omega.append(omega)
-            self.tt.append(tt)
-            self.data.append(data)
-            self.p, [qx, qy, qz] = self.align_sub_peak(delta=delta, verbose=verbose)
-        elif ext == "rasx":
-            x, y, z = self.rasx_file(self.filepath)
-            self.tt.append(y)
-            self.omega.append(x)
-            self.data.append(z)
-            self.p, [qx, qy, qz] = self.align_sub_peak(delta=delta, verbos=verbose)
-        elif ext == "txt":
-            d = self.text_file(self.filepath)
-            m = d["Metadata"]
-            self.omega.append(d[m["axis type"][0]])
-            self.tt.append(d[m["axis type"][1]])
-            self.data.append(d["Data"])
-            qx = np.zeros(d["Qy"].shape)
-            qy = d["Qy"]
-            qz = d["Qz"]
         else:
-            print("filetype not supported.")
-
+            qx, qy, qz = scan.q
         self._update_q_ranges(qx, qy, qz)
         self.qx.append(qx)
         self.qy.append(qy)
@@ -151,33 +119,17 @@ class ReciprocalSpaceMap:
             delta = self.delta
 
         if filepath is None:
-            film_file = self.open_dialogue()
+            filepath = self.open_dialogue()
+
+        scan = read_rsm(filepath)
+        self.meta = scan.metadata
+        self.omega.append(scan.omega)
+        self.tt.append(scan.two_theta)
+        self.data.append(scan.intensity)
+        if scan.q is None:
+            qx, qy, qz = self.hxrd.Ang2Q(scan.omega, scan.two_theta, delta=delta)
         else:
-            film_file = filepath
-        if filepath.endswith(".xrdml"):
-            f_omega, f_tt, f_data = self.xrdml_file(film_file)
-            qx, qy, qz = self.hxrd.Ang2Q(f_omega, f_tt, delta=delta)
-        elif filepath.endswith(".ras"):
-            f_omega, f_tt, f_data = self.ras_file(film_file)
-            qx, qy, qz = self.hxrd.Ang2Q(f_omega, f_tt, delta=delta)
-        elif filepath.endswith("txt"):
-            d = self.text_file(filepath)
-            m = d["Metadata"]
-            f_omega = d[m["axis type"][0]]
-            f_tt = d[m["axis type"][1]]
-            f_data = d["Data"]
-            qx = np.zeros(d["Qy"].shape)
-            qy = d["Qy"]
-            qz = d["Qz"]
-
-        print(f_omega.shape)
-        print(f_tt.shape)
-        print(f_data.shape)
-
-        self.omega.append(f_omega)
-        self.tt.append(f_tt)
-        self.data.append(f_data)
-
+            qx, qy, qz = scan.q
         self._update_q_ranges(qx, qy, qz)
 
         self.qx.append(qx)
@@ -185,189 +137,7 @@ class ReciprocalSpaceMap:
         self.qz.append(qz)
         self._num_datasets += 1
 
-        return f_omega, f_tt, f_data
-
-    def xrdml_file(self, file):
-        xrdml_file = xu.io.XRDMLFile(file)
-        d = xrdml_file.scan.ddict
-
-        twotheta = d["2Theta"]
-        omega = np.array([np.full(np.shape(twotheta)[1], i) for i in d["Omega"]])
-        data = d["detector"]
-        d.pop("detector")
-        d.pop("2Theta")
-        d.pop("Omega")
-
-        self.meta = d
-
-        return (np.transpose(omega), np.transpose(twotheta), np.transpose(data))
-
-    def ras_file(self, file):
-        # Read RAS data to object
-        rasFile = xu.io.rigaku_ras.RASFile(file)
-        self.file = rasFile
-        self.scan_axis = rasFile.scans[1].scan_axis
-        self.step_size = rasFile.scans[1].meas_step
-        self.measure_speed = rasFile.scans[1].meas_speed
-        self.data_count = rasFile.scans[1].length
-        time_per_step = self.data_count / self.measure_speed
-        # Read raw motor position and intensity data to large 1D arrays
-
-        omttRaw, data = xu.io.getras_scan(rasFile.filename + "%s", "", self.scan_axis)
-
-        counts = np.array(data["int"] * data["att"] / time_per_step)
-
-        intensities = counts.reshape(len(rasFile.scans), rasFile.scan.length)
-        # Read omega data from motor positions at the start of each 2theta-Omega scan
-        omga = [
-            rasFile.scans[i].init_mopo["Omega"] for i in range(0, len(rasFile.scans))
-        ]
-        self.axis_raw.append(omttRaw)
-        self.data_raw.append(data)
-        # Convert 2theta-omega data to 1D array
-        tt_1d = np.array([omttRaw[i] for i in range(0, rasFile.scans[0].length)])
-
-        if (
-            self.scan_axis == "TwoThetaOmega" and self._num_datasets == 0
-        ):  # If RSM is 2theta/omega vs omega scan, adjust omega values in 2D matrix
-
-            omga = [
-                [omga[i] + (n * self.step_size / 2) for n in range(0, len(tt_1d))]
-                for i in range(0, len(omga))
-            ]
-            tt = [[tt_1d[i] for i in range(0, len(tt_1d))] for j in range(0, len(omga))]
-        else:
-            omga, tt = np.meshgrid(omga, tt_1d)
-        tt = np.array(tt)
-        om = np.array(omga)
-
-        return (np.transpose(om), np.transpose(tt), np.transpose(intensities))
-
-    def rasx_file(self, file):
-        rasx_file = RigakuFileRASX(file)
-        self.file = rasx_file
-        d = rasx_file.scans[0].scan_information
-        self.scan_axis = d["axis"]
-        self.step_size = d["step"]
-        self.measure_speed = d["speed"]
-        self.data_count = len(rasx_file.scans[0].scan["intensity"])
-
-        time_per_step = self.data_count * self.step_size / self.measure_speed
-        step_axis = rasx_file.rsm_metadata["step_axis_name"]
-
-        x = np.array([s.axes[step_axis].position for s in rasx_file.scans])
-        y = rasx_file.scans[0].scan[rasx_file.scans[0].scan_information["axis"]]
-        counts = np.array(
-            [
-                s.scan["intensity"] * s.scan["attenuator"] / time_per_step
-                for s in rasx_file.scans
-            ]
-        )
-        intensities = counts.reshape(len(rasx_file.scans), self.data_count)
-        self.axis_raw.append(y)
-
-        if (
-            self.scan_axis == "TwoThetaOmega" and self._num_datasets == 0
-        ):  # If RSM is 2theta/omega vs omega scan, adjust omega values in 2D matrix
-
-            x = [
-                [x[i] + (n * self.step_size / 2) for n in range(0, len(y))]
-                for i in range(0, len(x))
-            ]
-            tt = [[y[i] for i in range(0, len(y))] for j in range(0, len(x))]
-        else:
-            x, y = np.meshgrid(x, y)
-
-        return (np.transpose(x), np.transpose(y), np.transpose(intensities))
-
-    def text_file(self, file):
-        """
-        Loads a ASCII 2D RSM file with Numpy.
-
-        Parameters
-        ----------
-        txt_file : .txt file from rigaku
-
-        Output
-        ----------
-        (omega, tt, data) : 3-tuple of np.arrays
-            Three 2D arrays for the omega, two-theta,
-            and intensity values of the reciprocal
-            space map measurement
-        """
-
-        f = open(file, "r")
-        lines = f.readlines()
-
-        data = []
-        axis1 = []
-        axis2 = []
-
-        metadata = {}
-        for line in lines[1:]:
-            if "#" in line and ":" in line:
-                # If # and : is in the line then it is a header comment
-                key, val = line.split(":")
-                key = key.strip()
-                if len(val.split(" ")) > 2:
-                    # If there are multiple values in the comment
-                    # line, put them in an array
-                    val = val.split(" ")
-                    val = val[1:]
-
-                metadata[key[2:]] = val
-            else:
-                rel_om, tth, dat, _ = line.split("\t")
-                om = float(rel_om) + float(metadata["gonio origin"][0])
-                axis1.append(float(om))
-                axis2.append(float(tth))
-                data.append(float(dat))
-
-        om_length = int(metadata["number of data"][0])
-        tth_length = int(metadata["number of data"][1])
-        np_ax1 = np.array(axis1).reshape(tth_length, om_length)
-        np_ax2 = np.array(axis2).reshape(tth_length, om_length)
-        if "Chi" in metadata["axis type"][0]:
-            # if True, then assume a 2D detector is used
-            np_qy = (
-                2
-                * (2 * np.pi / 1.54)
-                * np.sin(np.radians(np_ax2 / 2))
-                * np.sin(np.radians(np_ax1))
-            )
-            np_qz = (
-                2
-                * (2 * np.pi / 1.54)
-                * np.sin(np.radians(np_ax2 / 2))
-                * np.cos(np.radians(np_ax1))
-            )
-        else:
-            np_qy = (
-                2
-                * np.pi
-                / 1.54
-                * (np.cos(np.radians(np_ax2 - np_ax1)) - np.cos(np.radians(np_ax1)))
-            )
-            np_qz = (
-                2
-                * np.pi
-                / 1.54
-                * (np.sin(np.radians(np_ax2 - np_ax1)) + np.sin(np.radians(np_ax1)))
-            )
-
-        np_data = np.array(data).reshape(tth_length, om_length)
-        d = {
-            metadata["axis type"][0]: np_ax1,
-            metadata["axis type"][1]: np_ax2,
-            "Qy": np_qy,
-            "Qz": np_qz,
-            "Data": np_data,
-            "Metadata": metadata,
-        }
-
-        self.meta = d["Metadata"]
-
-        return d
+        return scan.omega, scan.two_theta, scan.intensity
 
     def plot2d(self, ax=None, **kwargs):
         if ax is None:
