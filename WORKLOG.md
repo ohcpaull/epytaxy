@@ -240,3 +240,10 @@ Results were checked by recording the full output of the original X-ray code
   - With bounds, both the spectrum and its frequencies were wrong.
   - Without bounds, the frequencies were slightly too high (by 1 % for 100 points).
   - `interactive_fft` was correct, and has not changed.
+
+## FIX: plot several RHEED regions without averaging
+
+- **What:** `RHEEDOscillator.plot([0, 1])` works without `average`.
+- **Why:** it looked for a column called `roi_[0, 1]`.
+- **Noticed, not changed:** `RHEEDPattern.fit_RHEED(peak_params)` only uses the number of
+  entries in `peak_params`, not their values, so every peak starts from the same guess.

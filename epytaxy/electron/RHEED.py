@@ -154,27 +154,33 @@ class RHEEDOscillator:
         else:
             return data
         
-    def plot(self, roi=0, average = None):
+    def plot(self, roi=0, average=None):
+        """
+        Plot the intensity over time
+
+        Parameters
+        ----------
+        roi : int or list of int
+            Which region(s) of interest to show
+        average : int, optional
+            Show the running average of this many points
+
+        Returns
+        -------
+        fig, ax
+        """
         fig, ax = plt.subplots()
-        
-        if isinstance(roi, list):
+        several = isinstance(roi, (list, tuple))
+
+        for r in roi if several else [roi]:
+            intensity = self.data[f"roi_{r}"]
             if average:
-                for r in roi:
-                    ax.plot(self.data.time, self.data[f"roi_{r}"].rolling(average).mean(), label=f"roi{r}")
-                ax.set_xlabel("time (s)")
-                ax.set_ylabel("Intensity (a.u.)")   
-                ax.legend()
-            else:
-                ax.plot(self.data.time, self.data[f"roi_{roi}"])
-                ax.set_xlabel("time (s)")
-                ax.set_ylabel("Intensity (a.u.)")
-        else:
-            if average:
-                ax.plot(self.data.time, self.data[f"roi_{roi}"].rolling(average).mean())
-            else:
-                ax.plot(self.data.time, self.data[f"roi_{roi}"])
-            ax.set_xlabel("time (s)")
-            ax.set_ylabel("Intensity (a.u.)")
+                intensity = intensity.rolling(average).mean()
+            ax.plot(self.data.time, intensity, label=f"roi{r}")
+
+        ax.set(xlabel="time (s)", ylabel="Intensity (a.u.)")
+        if several:
+            ax.legend()
         return fig, ax
 
 
