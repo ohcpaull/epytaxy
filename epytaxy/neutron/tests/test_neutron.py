@@ -212,3 +212,12 @@ def test_unknown_sort_axis(instrument, tmp_path):
 )
 def test_nist_datafile_number(name, options, number):
     assert nist_datafile_number(name, **options) == number
+
+
+# -- reading BT4 files ------------------------------------------------------------
+
+
+def test_bt4_data_dir(tmp_path):
+    synthetic.write_bt4(tmp_path, 43, X, 0.5, counts(0))
+    scan = NIST_TripleAxis("mgtrn043.bt4", data_dir=tmp_path)
+    np.testing.assert_allclose(scan.cts, counts(0))

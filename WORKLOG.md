@@ -199,3 +199,8 @@ Results were checked by recording the full output of the original X-ray code
 - **Also:** `nist_datafile_number("mgtrn043.bt4")` returned `None` because it expected
   exactly five digits. An unknown axis gives an error that lists the valid ones; before,
   nothing happened.
+
+## FIX: find BT4 and SPINS files in data_dir
+
+- **What:** `NIST_TripleAxis("mgtrn043.bt4", data_dir="some/folder")` finds the file.
+- **Why:** file name and folder were joined in the wrong order.

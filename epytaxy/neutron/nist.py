@@ -25,7 +25,7 @@ class NIST_TripleAxis:
             raise ValueError("Wrong filetype. Must end with '.bt4' or 'ng5'.")
 
         if data_dir:
-            self.file_dir = os.path.join(file_name, data_dir)
+            self.file_dir = os.path.join(data_dir, file_name)
         else:
             self.file_dir = file_name
 
