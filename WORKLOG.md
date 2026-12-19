@@ -6,8 +6,13 @@ There is one entry per commit, oldest first, under the commit's title. Each entr
 says what changed, why, and whether any **results** change. "Results" means numbers
 or plots that code which already worked would give you.
 
-Results were checked by recording the full output of the original X-ray code
-(commit `f1cfdc9`) and comparing it, value for value, after each X-ray commit.
+Results were checked by recording the full output of the original code (commit
+`f1cfdc9`) and comparing it, value for value, after each commit that followed:
+
+- **X-ray:** 34 results, from the measured files in `XRD analysis/data` and from
+  made-up files for the other formats.
+- **Neutron, photoemission and THz:** 28 results, all from made-up files.
+- **RHEED and ARPES:** no such comparison, only the new tests.
 
 ---
 
