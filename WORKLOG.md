@@ -255,3 +255,9 @@ Results were checked by recording the full output of the original X-ray code
   About one in five typical axes was affected.
 - **Results:** for maps that loaded before, the axes can differ in the last digits that
   a computer stores (rounding).
+
+## REFACTOR: remove a leftover print from pol_correction
+
+- **What:** `pol_correction` no longer prints the type of its input. It now has a
+  docstring and a test.
+- **Results:** no change.

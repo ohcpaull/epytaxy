@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from epytaxy.electron import ARPESMap, RHEEDOscillator
+from epytaxy.electron import ARPESMap, RHEEDOscillator, pol_correction
 
 TIME = np.arange(0, 10, 0.5)
 
@@ -65,3 +65,11 @@ def test_arpes_map(tmp_path):
     np.testing.assert_allclose(data["thx"], np.linspace(-15, -10, 51))
     np.testing.assert_allclose(data["energy"], [16.0, 16.05, 16.1, 16.15])
     np.testing.assert_array_equal(data.values.ravel(), values)
+
+
+def test_polarisation_correction(capsys):
+    """With S = 0.5, a measured difference is half of the real one."""
+    up, down = pol_correction(np.array([600.0, 500.0]), np.array([400.0, 500.0]), S=0.5)
+    np.testing.assert_allclose(up, [700, 500])
+    np.testing.assert_allclose(down, [300, 500])
+    assert capsys.readouterr().out == ""

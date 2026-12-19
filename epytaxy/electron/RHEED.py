@@ -240,12 +240,26 @@ class ARPESMap:
 
 
 def pol_correction(up, down, S=0.3, uncertainty=False):
+    """
+    Correct spin-resolved counts for the limited polarisation of the detector
 
+    Parameters
+    ----------
+    up, down : np.ndarray
+        Counts measured for both spin directions
+    S : float
+        Sherman function of the detector
+    uncertainty : bool
+        Return values with uncertainties, assuming counting statistics
+
+    Returns
+    -------
+    up, down : np.ndarray
+        Corrected counts
+    """
     up = unumpy.uarray(up, std_devs=np.sqrt(up))
     down = unumpy.uarray(down, std_devs=np.sqrt(down))
 
-
-    print(type(up))
     P = 1/S * (up - down)/(up + down + 1e-20)
     pos_true = (1 + P) * (up + down)/2
     neg_true = (1 - P) * (up + down)/2
