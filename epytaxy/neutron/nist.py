@@ -1,5 +1,6 @@
 import os
 import re
+import warnings
 
 import dateutil.parser
 import matplotlib.pyplot as plt
@@ -144,41 +145,21 @@ class NIST_Catalogue(object):
                 f.readline()
 
             # Measured data
-            ln = f.readline()
-            lines = f.readlines()
-            q_x = np.empty(len(lines))
-            q_y = np.empty(len(lines))
-            q_z = np.empty(len(lines))
-            E = np.empty(len(lines))
-            T_act = np.empty(len(lines))
-            mins = np.empty(len(lines))
-            counts = np.empty(len(lines))
-
-            for idx, line in enumerate(lines):
+            f.readline()  # line describes the columns
+            rows = []
+            for line in f:
                 line = line.split()
+                if len(line) == 6:
+                    line.insert(4, "nan")  # the temperature was not measured
                 if len(line) == 7:
-                    q_x[idx] = float(line[0])
-                    q_y[idx] = float(line[1])
-                    q_z[idx] = float(line[2])
-                    E[idx] = float(line[3])
-                    T_act[idx] = float(line[4])
-                    mins[idx] = float(line[5])
-                    counts[idx] = float(line[6])
-                elif len(line) == 6:
-                    q_x[idx] = float(line[0])
-                    q_y[idx] = float(line[1])
-                    q_z[idx] = float(line[2])
-                    E[idx] = float(line[3])
-                    mins[idx] = float(line[4])
-                    counts[idx] = float(line[5])
+                    rows.append([float(value) for value in line])
+                elif line:
+                    warnings.warn(
+                        f"Skipped a line with {len(line)} columns in {d['filename']}"
+                    )
 
-            d["qx"] = q_x
-            d["qy"] = q_y
-            d["qz"] = q_z
-            d["E"] = E
-            d["T_act"] = T_act
-            d["mins"] = mins
-            d["counts"] = counts
+            names = ("qx", "qy", "qz", "E", "T_act", "mins", "counts")
+            d.update(zip(names, np.array(rows).reshape(-1, 7).T))
 
             self.cat = d
 

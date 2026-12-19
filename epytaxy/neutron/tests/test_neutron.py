@@ -221,3 +221,33 @@ def test_bt4_data_dir(tmp_path):
     synthetic.write_bt4(tmp_path, 43, X, 0.5, counts(0))
     scan = NIST_TripleAxis("mgtrn043.bt4", data_dir=tmp_path)
     np.testing.assert_allclose(scan.cts, counts(0))
+
+
+def edit_lines(path, change):
+    lines = path.read_text().splitlines()
+    change(lines)
+    path.write_text("\n".join(lines) + "\n")
+
+
+def test_bt4_without_temperature(tmp_path):
+    path = synthetic.write_bt4(tmp_path, 43, X, 0.5, counts(0), minutes=0.5)
+
+    def drop_temperature(lines):
+        for i in range(-len(X), 0):
+            lines[i] = lines[i].replace(" 300.0 ", " ")
+
+    edit_lines(path, drop_temperature)
+    scan = NIST_TripleAxis(str(path))
+    assert np.isnan(scan.cat.T_act).all()
+    np.testing.assert_allclose(scan.cat.mins, 0.5)
+    np.testing.assert_allclose(scan.cts, counts(0))
+
+
+def test_bt4_lines_without_data(tmp_path):
+    """Blank and incomplete lines do not become measured points."""
+    path = synthetic.write_bt4(tmp_path, 43, X, 0.5, counts(0))
+    edit_lines(path, lambda lines: lines.extend(["", "0.56 0.0"]))
+    with pytest.warns(UserWarning, match="Skipped a line with 2 columns in mgtrn043"):
+        scan = NIST_TripleAxis(str(path))
+    np.testing.assert_allclose(scan.q_x, X)
+    np.testing.assert_allclose(scan.cts, counts(0))

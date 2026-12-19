@@ -204,3 +204,11 @@ Results were checked by recording the full output of the original X-ray code
 
 - **What:** `NIST_TripleAxis("mgtrn043.bt4", data_dir="some/folder")` finds the file.
 - **Why:** file name and folder were joined in the wrong order.
+
+## FIX: do not invent values when a BT4 file has missing columns
+
+- **What:** missing temperatures in BT4 and SPINS files are read as `NaN`. Blank and
+  incomplete lines are skipped, the latter with a warning.
+- **Results: these can change.** Before, both cases gave arbitrary numbers without any
+  message. A blank line at the end of a file added a point that was never measured.
+  Files with complete lines give the same values as before.
