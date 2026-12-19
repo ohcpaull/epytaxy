@@ -6,29 +6,19 @@ A few of the functions and classes here are derived from `refnx` classes for PLA
 I have used these useful and generalised tools to apply this to TAIPAN.
 """
 
-import io
-import os
-import os.path
 import glob
-import argparse
+import os
 import re
-import shutil
-from time import gmtime, strftime
-import string
-import warnings
 from contextlib import contextmanager
-from operator import attrgetter
-import matplotlib.pyplot as plt
-import pandas as pd
-import numpy as np
+
 import h5py
-import warnings
-from epytaxy.spm.utils import (
-    unit_vector,
-    angle_between,
-    Gauss2d,
-)
-from lmfit import Minimizer, Parameter
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from lmfit import Parameter
+
+from epytaxy.neutron.linescans import LinescanRSM, average_neighbour_difference
+from epytaxy.spm.utils import Gauss2d, angle_between
 
 
 def catalogue(start, stop, data_folder=None, prefix="TPN"):
@@ -275,7 +265,7 @@ class TaipanCatalogue(object):
         return datafile_number(self.filename, prefix=self.prefix)
 
 
-class TaipanRSM(object):
+class TaipanRSM(LinescanRSM):
     """
     Reciprocal space map measured by TAIPAN in a series of linescans.
 
@@ -283,174 +273,32 @@ class TaipanRSM(object):
     ----------
     directory   :   str or os.path-like object
         directory to data files
-    range       :   2-tuple
+    file_range  :   2-tuple
         (datafile_number_min, datafile_number_max)
         Min and max datafile numbers to be loaded for the reciprocal space map in ``directory``.
     verbose     :   bool
         Mainly for debugging and checking things
     """
 
-    def __init__(self, directory, file_range=(0, 1e10), verbose=False):
-        self.scans = []
-        self.step_axis = []
+    Q_AXES = ("qh", "qk", "ql")
+    STEP_AXES = ("qh", "qk", "ql", "s1", "s2", "ei", "ef")
+    SORT_AXES = STEP_AXES
+    PLOT_AXES = ("qh", "ql")
 
+    def __init__(self, directory, file_range=(0, 1e10), verbose=False):
+        scans = []
         for file in os.listdir(directory):
             if verbose:
                 print(file)
             if not file.endswith(".nx.hdf"):
                 continue
             if file_range[0] <= datafile_number(file) <= file_range[1]:
-                self.scans.append(TaipanNexus(os.path.join(directory, file)))
+                scans.append(TaipanNexus(os.path.join(directory, file)))
+        super().__init__(scans)
 
-        motor_averages = {}
-        for scan in self.scans:
-            for axis in ["qh", "qk", "ql", "s1", "s2", "ei", "ef"]:
-
-                if axis not in scan.scan_axis:
-                    motor_averages[axis] = getattr(scan, f"average_{axis}")
-
-        for motor, diff in motor_averages.items():
-            if diff > 1e-4:
-                self.step_axis.append(motor)
-
-        self.data = np.empty(
-            [len(self.scans), len(self.scans[0].cts)],
-            dtype=[("qh", "f4"), ("qk", "f4"), ("ql", "f4"), ("cts", "f4")],
-        )
-
-        self._load_files()
-
-    def __len__(self):
-        return len(self.scans)
-
-    def __str__(self):
-        qh_min = min(self.data["qh"].flatten())
-        qh_max = max(self.data["qh"].flatten())
-        qk_min = min(self.data["qk"].flatten())
-        qk_max = max(self.data["qk"].flatten())
-        ql_min = min(self.data["ql"].flatten())
-        ql_max = max(self.data["ql"].flatten())
-
-        return (
-            f"{len(self)} TPN files in reciprocal space map.\n"
-            f"-------------------------------------\n"
-            f"Q ranges:\nq_h \t ({qh_min:.3f}, {qh_max:.3f})\n"
-            f"q_k \t ({qk_min:.3f}, {qk_max:.3f})\n"
-            f"q_l \t ({ql_min:.3f}, {ql_max:.3f})"
-        )
-
-    def sort_by(self, axis):
-        """
-        Sort files by attribute. Useful if your RSM files aren't measured in
-        succession in reciprocal space.
-
-        Parameters
-        ----------
-        axis    :   {"qh", "qk", "ql", "s1", "s2", "ei", "ef", "filename"}
-        """
-
-        if axis in ["qh", "qk", "ql", "s1", "s2", "ei", "ef"]:
-            # rsm.sort(key=lambda x: np.average(getattr(x.cat, axis))
-            scans = sorted(self.scans, key=attrgetter(f"average_{axis}"))
-            self.scans = scans
-        elif axis in "filename":
-            scans = sorted([datafile_number(s.cat.filename) for s in self.scans])
-            self.scans = scans
-
-        self._load_files()
-
-    def _load_files(self):
-        for idx, scan in enumerate(self.scans):
-            # print(idx)
-            try:
-                self.data["qh"][idx, :] = scan.cat.qh[:]
-                self.data["qk"][idx, :] = scan.cat.qk[:]
-                self.data["ql"][idx, :] = scan.cat.ql[:]
-                self.data["cts"][idx, :] = scan.cts[:]
-                # print(max(scan.cts))
-            except ValueError:
-                warnings.warn(
-                    "Incomplete linescan detected. Attempting to fill in gaps by averaging."
-                )
-                # If one of the scans was aborted early for some reason,
-                # make a reasonable guess for what the rest of the motor positions will be, and fill out the missing arrays.
-                normal_length = max([len(getattr(s, "cts")) for s in self.scans])
-                num_missing = normal_length - len(scan.cts)
-                qh_step = average_neighbour_difference(scan.cat.qh)
-                qk_step = average_neighbour_difference(scan.cat.qk)
-                ql_step = average_neighbour_difference(scan.cat.ql)
-
-                # For missing detector data, get the average of the neighbouring linescans
-                # and assign to missing point
-                missing_counts = []
-                for i in np.arange(len(scan.cat.qh), len(scan.cat.qh) + num_missing):
-                    # If missing data is in the middle of good data, take average of neighbouring linescans
-                    if (self.scans[idx] is not self.scans[-1]) and (
-                        self.scans[idx] is not self.scans[0]
-                    ):
-                        avg = np.average(
-                            [
-                                self.scans[idx - 1].cts[i],
-                                self.scans[idx + 1].cts[i],
-                            ]
-                        )
-                        missing_counts.append(avg)
-                    # else the missing data is on the end-points of RSM, and we just take it as zero
-                    else:
-                        missing_counts.append(0)
-
-                counts = np.append(scan.cts, missing_counts)
-
-                qh = np.append(
-                    scan.cat.qh,
-                    np.linspace(
-                        scan.cat.qh[-1] + qh_step,
-                        scan.cat.qh[-1] + (num_missing) * qh_step,
-                        num_missing,
-                    ),
-                )
-                qk = np.append(
-                    scan.cat.qk,
-                    np.linspace(
-                        scan.cat.qk[-1] + qk_step,
-                        scan.cat.qk[-1] + (num_missing) * qk_step,
-                        num_missing,
-                    ),
-                )
-                ql = np.append(
-                    scan.cat.ql,
-                    np.linspace(
-                        scan.cat.ql[-1] + ql_step,
-                        scan.cat.ql[-1] + (num_missing) * ql_step,
-                        num_missing,
-                    ),
-                )
-
-                self.data["qh"][idx, :] = qh
-                self.data["qk"][idx, :] = qk
-                self.data["ql"][idx, :] = ql
-                self.data["cts"][idx, :] = counts
-
-    def plot(self, axis_1="qh", axis_2="ql", fig=None, ax=None, log=False, **kwargs):
-        """
-        Plot RSM quickly
-        """
-        fig, ax = plt.subplots()
-        x = self.data[axis_1]
-        y = self.data[axis_2]
-        z = self.data["cts"]
-
-        if log:
-            z = np.log10(z)
-
-        cs = ax.contourf(x, y, z, **kwargs)
-        ax.set(
-            xlabel=axis_1,
-            ylabel=axis_2,
-        )
-        fig.colorbar(cs, label="Counts", ax=ax, shrink=0.9)
-
-        return fig, ax
+    @staticmethod
+    def _file_number(scan):
+        return datafile_number(scan.cat.filename)
 
 
 class Cycloid:
@@ -607,28 +455,6 @@ class Cycloid:
             datapoint += Gauss2d([x, y], **self.params)
 
         return datapoint
-
-
-def average_neighbour_difference(array):
-    """
-    Gets the average step size for a given 1D array
-
-    Parameters
-    ----------
-    array   :   (N,) np.array
-
-    Returns
-    ---------
-    np.average(diff)    :   Average difference between
-                            neighbouring elements in the array
-    """
-    if len(array) == 1:
-        return array
-
-    for i in range(len(array) - 1):
-        diff = array[i + 1] - array[i]
-
-    return np.average(diff)
 
 
 def basename_datafile(pth):

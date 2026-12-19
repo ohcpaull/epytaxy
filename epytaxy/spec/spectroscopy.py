@@ -4,70 +4,58 @@ import matplotlib.pyplot as plt
 import os
 import datetime
 import pathlib
-from lmfit.models import LorentzianModel, GaussianModel
 from matplotlib.widgets import SpanSelector
 from scipy.fft import fft, fftfreq
 import seaborn as sns
 
 
-class XPSpec:
-    """
-    Reads Ultraviolet Photoelectron Spectroscopy .VMS files.
-    Keeps metadata and calculates kinetic energy and binding energy.
+ENERGY_COLUMNS = {"KE": "Kinetic Energy", "BE": "Binding Energy"}
 
-    Contains a wrapper for `lmfit` fitting of the peaks in the data
+
+class PhotoemissionSpectrum:
+    """
+    What `XPSpec` and `UVSpec` have in common: energies, fitting and plotting.
+
+    The two file formats keep their header values on different lines, so each subclass
+    reads its own header in `_read_header`.
 
     Parameters
     ----------
     file : str, os.path
-        Filename of the UPS file
+        Filename of the .VMS file
     data_dir : str, os.path
         Directory of the data
+
+    Attributes
+    ----------
+    metadata : dict
+        Date, excitation energy, energy units and work function
+    data : pd.DataFrame
+        Kinetic energy, binding energy and counts
+    fitting : dict
+        The fits made with `fit`, by their ID
     """
 
     def __init__(self, file, data_dir="."):
-
         with open(os.path.join(data_dir, file)) as f:
-            for i in range(23):
-                f.readline()
-
-            year = int(f.readline().strip())
-            month = int(f.readline().strip())
-            day = int(f.readline().strip())
-            for i in range(13):
-                f.readline()
-
-            excitation_energy = f.readline().strip()
-            for i in range(8):
-                f.readline()
-            work_function = f.readline().strip()
-            for i in range(9):
-                f.readline()
-            units = f.readline().strip()
-            start_energy = float(f.readline().strip())
-            energy_step = float(f.readline().strip())
-
-            for i in range(14):
-                f.readline()
-
+            self.metadata, start_energy, energy_step = self._read_header(f)
             data = f.read().splitlines()
 
-        self.metadata = {
-            "date": datetime.date(year, month, day),
-            "excitation_energy": float(excitation_energy),
-            "energy_units": units,
-            "work_function": float(work_function),
-        }
-        data = [float(i) for i in data[:-1]]
-        energy = start_energy + np.arange(len(data)) * energy_step
-        benergy = (
-            -self.metadata["excitation_energy"] + energy
-        )  # + self.metadata["work_function"]
-        d = {"Kinetic Energy": energy, "Binding Energy": benergy, "Counts": data}
-
-        self.data = pd.DataFrame(data=d)
+        counts = [float(i) for i in data[:-1]]
+        energy = start_energy + np.arange(len(counts)) * energy_step
+        self.data = pd.DataFrame(
+            {
+                "Kinetic Energy": energy,
+                "Binding Energy": self.binding_energy(energy),
+                "Counts": counts,
+            }
+        )
         self.fitting = {}
 
+    def _read_header(self, f):
+        """Return the metadata, start energy and energy step, with `f` at the data."""
+        raise NotImplementedError
+
     def binding_energy(self, kinetic_energy):
         return -self.metadata["excitation_energy"] + kinetic_energy
 
@@ -94,259 +82,148 @@ class XPSpec:
         params : `lmfit.parameter.Parameters`
             A set of parameters that are required to fit a model. Should include a
             starting 'guess' value,
-
-
+        fit_region : (float, float), optional
+            Only fit the data between these energies
+        method : str
+            Fitting method of `lmfit`
+        fit_ID : str, optional
+            Name of this fit in `fitting`. The default is "fit_0", "fit_1" and so on.
+        xunits : {"KE", "BE"}
+            Whether `params` and `fit_region` are kinetic or binding energies
         """
-        if fit_ID == None:
+        x = self.data[_energy_column(xunits)]
+        if fit_ID is None:
             fit_ID = f"fit_{len(self.fitting)}"
-        self.fitting[fit_ID] = {"model": model, "params": params, "res": None}
 
-        if xunits == "KE":
-            units = "Kinetic Energy"
-        elif xunits == "BE":
-            units = "Binding Energy"
-        else:
-            raise ValueError("Units not recognised!")
-
-        if fit_region:
-            region = self.data[self.data[units].between(fit_region[0], fit_region[1])]
-        else:
-            region = self.data
-
-        self.fitting[fit_ID]["res"] = self.fitting[fit_ID]["model"].fit(
-            region["Counts"],
-            self.fitting[fit_ID]["params"],
-            x=region[units],
-            method=method,
+        region = slice(None) if fit_region is None else x.between(*fit_region)
+        result = model.fit(
+            self.data["Counts"][region], params, x=x[region], method=method
         )
-        self.fitting[fit_ID]["fit_components"] = self.fitting[fit_ID][
-            "res"
-        ].eval_components(x=self.data[units])
+        self.fitting[fit_ID] = {
+            "model": model,
+            "params": params,
+            "res": result,
+            "fit_components": result.eval_components(x=x),
+        }
 
     def plot(self, fig=None, ax=None, xunits="KE", **kwargs):
-        if fig is None and ax is None:
+        """
+        Plot the data, and every fit made with `fit` along with its components.
+
+        Parameters
+        ----------
+        fig, ax : matplotlib Figure and Axes, optional
+            Where to plot. By default, a new figure is made.
+        xunits : {"KE", "BE"}
+            Show kinetic or binding energy. Use the same as for the fits.
+        **kwargs
+            Passed on to `Axes.plot` for the data
+
+        Returns
+        -------
+        fig, ax
+        """
+        units = _energy_column(xunits)
+        if ax is None:
             fig, ax = plt.subplots()
-        if xunits == "BE":
-            units = "Binding Energy"
-        elif xunits == "KE":
-            units = "Kinetic Energy"
-        else:
-            raise ValueError("Units not recognised!")
-
         x = self.data[units]
+        ax.plot(x, self.data["Counts"], ".", **kwargs)
 
-        ax.plot(self.data[units], self.data["Counts"], ".", **kwargs)
+        for fit_ID, fit in self.fitting.items():
+            result, components = fit["res"], fit["fit_components"]
+            # Constant models give a single number, so stretch it over the energies
+            best_fit = np.broadcast_to(result.eval(result.params, x=x), len(x))
+            ax.plot(x, best_fit, "-", color="red", label=f"{fit_ID} best fit")
 
-        if len(self.fitting):
-            # Plot each fit that has been performed
-            for id in self.fitting.keys():
-                colours = sns.color_palette(
-                    "colorblind", len(self.fitting[id]["fit_components"])
+            colours = sns.color_palette("colorblind", len(components))
+            for colour, (name, y) in zip(colours, components.items()):
+                ax.plot(
+                    x,
+                    np.broadcast_to(y, len(x)),
+                    "--",
+                    color=colour,
+                    markersize=1,
+                    label=f"{fit_ID} {name}",
                 )
-                # Check if fit is an array (only relevant for constant models)
-                if not hasattr(
-                    self.fitting[id]["res"].eval(
-                        self.fitting[id]["res"].params, x=self.data[units]
-                    ),
-                    "__len__",
-                ):
-                    y = np.full(
-                        len(x),
-                        self.fitting[id]["res"].eval(
-                            self.fitting[id]["res"].params, x=self.data[units]
-                        ),
-                    )
-                else:
-                    y = self.fitting[id]["res"].eval(
-                        self.fitting[id]["res"].params, x=self.data[units]
-                    )
-                # plot best fit
-                ax.plot(x, y, "-", color="red", label=f"{id} best fit")
-
-                # plot fit components
-                for idx, key in enumerate(self.fitting[id]["fit_components"].keys()):
-                    if not hasattr(self.fitting[id]["fit_components"][key], "__len__"):
-                        y = np.full(len(x), self.fitting[id]["fit_components"][key])
-                    else:
-                        y = self.fitting[id]["fit_components"][key]
-                    ax.plot(
-                        x,
-                        y,
-                        "--",
-                        color=colours[idx],
-                        markersize=1,
-                        label=f"{id} {key}",
-                    )
 
         ax.set(xlabel=units, ylabel="Intensity (a.u.)")
-        plt.legend()
-        return fig, ax
+        ax.legend()
+        return ax.figure, ax
 
 
-class UVSpec:
+class XPSpec(PhotoemissionSpectrum):
+    """
+    Reads X-ray Photoelectron Spectroscopy .VMS files.
+    Keeps metadata and calculates kinetic energy and binding energy.
+
+    Contains a wrapper for `lmfit` fitting of the peaks in the data.
+    See `PhotoemissionSpectrum` for the parameters and attributes.
+    """
+
+    def _read_header(self, f):
+        _skip_lines(f, 23)
+        date = _read_date(f)
+        _skip_lines(f, 13)
+        excitation_energy = float(f.readline())
+        _skip_lines(f, 8)
+        work_function = float(f.readline())
+        _skip_lines(f, 9)
+        units = f.readline().strip()
+        start_energy = float(f.readline())
+        energy_step = float(f.readline())
+        _skip_lines(f, 14)
+        metadata = {
+            "date": date,
+            "excitation_energy": excitation_energy,
+            "energy_units": units,
+            "work_function": work_function,
+        }
+        return metadata, start_energy, energy_step
+
+
+class UVSpec(PhotoemissionSpectrum):
     """
     Reads Ultraviolet Photoelectron Spectroscopy .VMS files.
     Keeps metadata and calculates kinetic energy and binding energy.
 
-    Contains a wrapper for `lmfit` fitting of the peaks in the data
-
-    Parameters
-    ----------
-    file : str, os.path
-        Filename of the UPS file
-    data_dir : str, os.path
-        Directory of the data
+    Contains a wrapper for `lmfit` fitting of the peaks in the data.
+    See `PhotoemissionSpectrum` for the parameters and attributes.
     """
 
-    def __init__(self, file, data_dir="."):
-
-        with open(os.path.join(data_dir, file)) as f:
-            for i in range(23):
-                f.readline()
-
-            year = int(f.readline().strip())
-            month = int(f.readline().strip())
-            day = int(f.readline().strip())
-            for i in range(21):
-                f.readline()
-            work_function = f.readline().strip()
-            for i in range(9):
-                f.readline()
-            units = f.readline().strip()
-            excitation_energy = float(f.readline().strip())
-            energy_step = float(f.readline().strip())
-            start_energy = excitation_energy
-
-            for i in range(14):
-                f.readline()
-
-            data = f.read().splitlines()
-
-        self.metadata = {
-            "date": datetime.date(year, month, day),
-            "excitation_energy": float(excitation_energy),
+    def _read_header(self, f):
+        _skip_lines(f, 23)
+        date = _read_date(f)
+        _skip_lines(f, 21)
+        work_function = float(f.readline())
+        _skip_lines(f, 9)
+        units = f.readline().strip()
+        excitation_energy = float(f.readline())
+        energy_step = float(f.readline())
+        _skip_lines(f, 14)
+        metadata = {
+            "date": date,
+            "excitation_energy": excitation_energy,
             "energy_units": units,
-            "work_function": float(work_function),
+            "work_function": work_function,
         }
-        data = [float(i) for i in data[:-1]]
-        energy = start_energy + np.arange(len(data)) * energy_step
-        benergy = (
-            -self.metadata["excitation_energy"] + energy
-        )  # + self.metadata["work_function"]
-        d = {"Kinetic Energy": energy, "Binding Energy": benergy, "Counts": data}
-
-        self.data = pd.DataFrame(data=d)
-
-    def binding_energy(self, kinetic_energy):
-        return -self.metadata["excitation_energy"] + kinetic_energy
-
-    def kinetic_energy(self, binding_energy):
-        return binding_energy + self.metadata["excitation_energy"]
-
-    def fit(
-        self,
-        model,
-        params,
-        fit_region=None,
-        method="least_squares",
-        fit_ID=None,
-        xunits="KE",
-    ):
-        """
-        Fits experimental data to a model and parameters inputted by the user.
-
-        Parameters
-        ----------
-        model : `lmfit.models.Model`
-            Can be a custom-defined model, but more likely a pre-defined standard
-            model like `lmfit.models.LorentzianModel` or `lmfit.models.GausianModel`.
-        params : `lmfit.parameter.Parameters`
-            A set of parameters that are required to fit a model. Should include a
-            starting 'guess' value,
+        # The scan starts at the excitation energy
+        return metadata, excitation_energy, energy_step
 
 
-        """
-        if fit_ID == None:
-            fit_ID = f"fit_{len(self.fitting)}"
+def _skip_lines(f, n):
+    for _ in range(n):
+        f.readline()
 
-        self.fitting[fit_ID] = {"model": model, "params": params, "res": None}
 
-        if xunits == "KE":
-            units = "Kinetic Energy"
-        elif xunits == "BE":
-            units = "Binding Energy"
-        else:
-            raise ValueError("Units not recognised!")
+def _read_date(f):
+    year, month, day = (int(f.readline()) for _ in range(3))
+    return datetime.date(year, month, day)
 
-        if fit_region:
-            region = self.data[self.data[units].between(fit_region[0], fit_region[1])]
-        else:
-            region = self.data
 
-        self.fitting[fit_ID]["res"] = self.fitting[fit_ID]["model"].fit(
-            region["Counts"],
-            self.fitting[fit_ID]["params"],
-            x=region[units],
-            method=method,
-        )
-        self.fitting[fit_ID]["fit_components"] = self.fitting[fit_ID][
-            "res"
-        ].eval_components(x=self.data[units])
-
-    def plot(self, fig=None, ax=None, xunits="KE", **kwargs):
-        if fig is None and ax is None:
-            fig, ax = plt.subplots()
-        if xunits == "BE":
-            units = "Binding Energy"
-        elif xunits == "KE":
-            units = "Kinetic Energy"
-        else:
-            raise ValueError("Units not recognised!")
-
-        x = self.data[units]
-
-        ax.plot(self.data[units], self.data["Counts"], ".", **kwargs)
-
-        if len(self.fitting) > 0:
-            for id in self.fitting.keys():
-                colours = sns.color_palette(
-                    "colorblind", len(self.fitting[id]["fit_components"])
-                )
-                if not hasattr(
-                    self.fitting[id]["res"].eval(
-                        self.fitting[id]["res"].params, x=self.data[units]
-                    ),
-                    "__len__",
-                ):
-                    y = np.full(
-                        len(x),
-                        self.fitting[id]["res"].eval(
-                            self.fitting[id]["res"].params, x=self.data[units]
-                        ),
-                    )
-                else:
-                    y = self.fitting[id]["res"].eval(
-                        self.fitting[id]["res"].params, x=self.data[units]
-                    )
-                ax.plot(x, y, "-", color="red", label=f"{id} best fit")
-
-                for idx, key in enumerate(self.fitting[id]["fit_components"].keys()):
-                    if not hasattr(self.fitting[id]["fit_components"][key], "__len__"):
-                        y = np.full(len(x), self.fitting[id]["fit_components"][key])
-                    else:
-                        y = self.fitting[id]["fit_components"][key]
-                    ax.plot(
-                        x,
-                        y,
-                        "--",
-                        color=colours[idx],
-                        markersize=1,
-                        label=f"{id} {key}",
-                    )
-        ax.set(xlabel=units, ylabel="Intensity (a.u.)")
-        plt.legend()
-        return fig, ax
-
+def _energy_column(xunits):
+    if xunits not in ENERGY_COLUMNS:
+        raise ValueError("Units not recognised!")
+    return ENERGY_COLUMNS[xunits]
 
 class THz:
     """

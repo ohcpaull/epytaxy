@@ -157,3 +157,18 @@ Results were checked by recording the full output of the original X-ray code
     text now, rather than markdown.
 - **Renamed:** the misspelt key `step-axis_stop` in `rsm_metadata` is now
   `step_axis_stop`.
+
+## REFACTOR: merge duplicated neutron and spec code
+
+- **What:** `TaipanRSM` and `NIST_RSM` share the new class `LinescanRSM`
+  (`neutron/linescans.py`). `XPSpec` and `UVSpec` share `PhotoemissionSpectrum`.
+- **Why:** they were copies, so every fix had to be made twice.
+- **Results:** no change for anything that worked before.
+- **Now works:** `UVSpec.fit` and `UVSpec.plot`, and maps whose first line scan was
+  stopped early.
+- **Tests:** these packages had none. The new tests use made-up files, because the
+  repository has no neutron, photoemission or THz data. They cannot prove that every
+  real file still loads, so please try one of each.
+- **Noticed, not changed:** `NIST_TripleAxis` cannot load scans with unit `B` (scans of
+  the motor angles). It looks for `a3` and `a4`, which are never read from the file. I
+  need a real file to see where they are.

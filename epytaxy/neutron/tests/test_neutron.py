@@ -1,0 +1,131 @@
+"""Tests of the TAIPAN and BT4 classes, on made-up files (see synthetic.py)."""
+
+import os
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+
+from epytaxy.neutron import NIST_RSM, NIST_TripleAxis, TaipanNexus, TaipanRSM, catalogue
+from epytaxy.neutron.tests import synthetic
+
+X = np.linspace(0.45, 0.55, 11)
+STEPS = np.linspace(0.48, 0.52, 5)
+
+
+@pytest.fixture(autouse=True)
+def close_figures():
+    yield
+    plt.close("all")
+
+
+def counts(i):
+    """Counts of the line scan with index i."""
+    return 100 * (i + 1) + 10 * np.arange(len(X))
+
+
+def load_map(instrument, folder):
+    if instrument == "taipan":
+        return TaipanRSM(folder)
+    return NIST_RSM(folder, prefix="mgtrn", files=sorted(os.listdir(folder)))
+
+
+def make_map(instrument, folder, lengths=(11, 11, 11, 11, 11), x=X, steps=STEPS):
+    """Write one file per line scan, along the first Q axis, and load them as a map."""
+    write, first = {
+        "taipan": (synthetic.write_taipan, 100),
+        "bt4": (synthetic.write_bt4, 43),
+    }[instrument]
+    for i, (n, step) in enumerate(zip(lengths, steps)):
+        write(folder, first + i, x[:n], step, counts(i)[:n])
+    return load_map(instrument, folder)
+
+
+both_instruments = pytest.mark.parametrize("instrument", ["taipan", "bt4"])
+
+
+# -- maps -------------------------------------------------------------------------
+
+
+@both_instruments
+def test_map_has_one_row_per_scan(instrument, tmp_path):
+    rsm = make_map(instrument, tmp_path)
+    x, y, z = (rsm.data[axis] for axis in rsm.Q_AXES)
+    assert len(rsm) == 5
+    np.testing.assert_allclose(x, np.tile(X, (5, 1)), atol=1e-6)
+    np.testing.assert_allclose(y, 0)
+    np.testing.assert_allclose(z, np.tile(STEPS[:, None], (1, 11)), atol=1e-6)
+    np.testing.assert_allclose(rsm.data["cts"], [counts(i) for i in range(5)])
+    assert "q_h \t (0.450, 0.550)" in str(rsm)
+
+
+@both_instruments
+def test_map_sorts_by_position(instrument, tmp_path):
+    rsm = make_map(instrument, tmp_path, steps=STEPS[::-1])
+    axis = rsm.Q_AXES[2]
+    rsm.sort_by(axis)
+    np.testing.assert_allclose(rsm.data[axis][:, 0], STEPS, atol=1e-6)
+    np.testing.assert_allclose(rsm.data["cts"][0], counts(4))
+
+
+@both_instruments
+def test_short_scan_is_filled_in(instrument, tmp_path):
+    """Positions continue with the same step, counts are the mean of both neighbours."""
+    with pytest.warns(UserWarning, match="Incomplete linescan"):
+        rsm = make_map(instrument, tmp_path, lengths=(11, 11, 7, 11, 11))
+    np.testing.assert_allclose(rsm.data[rsm.Q_AXES[0]][2], X, atol=1e-6)
+    np.testing.assert_allclose(rsm.data["cts"][2, :7], counts(2)[:7])
+    np.testing.assert_allclose(
+        rsm.data["cts"][2, 7:], (counts(1)[7:] + counts(3)[7:]) / 2
+    )
+
+
+@both_instruments
+def test_first_scan_can_be_the_short_one(instrument, tmp_path):
+    with pytest.warns(UserWarning, match="Incomplete linescan"):
+        rsm = make_map(instrument, tmp_path, lengths=(7, 11, 11, 11, 11))
+    assert rsm.data.shape == (5, 11)
+    np.testing.assert_allclose(rsm.data["cts"][0, 7:], 0)
+
+
+@both_instruments
+def test_map_plot(instrument, tmp_path):
+    rsm = make_map(instrument, tmp_path)
+    fig, ax = rsm.plot(rsm.Q_AXES[0], rsm.Q_AXES[2], log=True)
+    assert (ax.get_xlabel(), ax.get_ylabel()) == (rsm.Q_AXES[0], rsm.Q_AXES[2])
+    assert len(fig.axes) == 2  # the map and its colour bar
+
+
+def test_taipan_file_range(tmp_path):
+    make_map("taipan", tmp_path)
+    rsm = TaipanRSM(tmp_path, file_range=(101, 103))
+    np.testing.assert_allclose(rsm.data["cts"][:, 0], [200, 300, 400])
+
+
+# -- single scans -----------------------------------------------------------------
+
+
+def test_taipan_scan(tmp_path):
+    path = synthetic.write_taipan(tmp_path, 7, X, 0.5, counts(0), time=2.0)
+    scan = TaipanNexus(str(path))
+    assert scan.scan_axis == ["qh"]
+    line = scan.plot()[1].lines[0]
+    np.testing.assert_allclose(line.get_xdata(), X)
+    np.testing.assert_allclose(line.get_ydata(), counts(0) / 2.0)
+
+
+def test_taipan_catalogue(tmp_path):
+    make_map("taipan", tmp_path)
+    table = catalogue(101, 103, str(tmp_path))
+    assert list(table["filename"]) == [f"TPN0000{n}.nx.hdf" for n in (101, 102, 103)]
+    np.testing.assert_allclose(table["dqh"], 0.1)
+
+
+def test_bt4_scan(tmp_path):
+    path = synthetic.write_bt4(tmp_path, 43, X, 0.5, counts(0))
+    scan = NIST_TripleAxis(str(path))
+    assert scan.scan_axis == ["qx"]
+    assert scan.instrument == "BT4"
+    np.testing.assert_allclose(scan.cts, counts(0))
+    np.testing.assert_allclose(scan.q_mag, np.hypot(X, 0.5))
+    np.testing.assert_allclose(scan.cat.T_act, 300)

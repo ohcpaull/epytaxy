@@ -1,26 +1,11 @@
 import os
-import os.path
-import glob
-import argparse
 import re
-import shutil
-from time import gmtime, strftime
-import string
-import warnings
-from contextlib import contextmanager
-from operator import attrgetter
+
+import dateutil.parser
 import matplotlib.pyplot as plt
-import pandas as pd
 import numpy as np
-import h5py
-import warnings
-from epytaxy.spm.utils import (
-    unit_vector,
-    angle_between,
-    Gauss2d,
-)
-from epytaxy.neutron.taipan import average_neighbour_difference
-import dateutil
+
+from epytaxy.neutron.linescans import LinescanRSM, average_neighbour_difference
 
 
 class NIST_TripleAxis:
@@ -201,7 +186,7 @@ class NIST_Catalogue(object):
         return self.cat[item]
 
 
-class NIST_RSM(object):
+class NIST_RSM(LinescanRSM):
     """
     Reciprocal space map measured by BT4 in a series of linescans.
 
@@ -209,177 +194,29 @@ class NIST_RSM(object):
     ----------
     directory   :   str or os.path-like object
         directory to data files
-    range       :   2-tuple
-        (datafile_number_min, datafile_number_max)
-        Min and max datafile numbers to be loaded for the reciprocal space map in ``directory``.
+    prefix      :   str
+        Start of the file names, before the run number
+    files       :   sequence of str
+        Names of the files to load, in the order in which they make up the map
     verbose     :   bool
         Mainly for debugging and checking things
     """
 
-    def __init__(self, directory, prefix=None, files=[], verbose=False):
-        self.scans = []
-        self.step_axis = []
+    Q_AXES = ("qx", "qy", "qz")
+    STEP_AXES = Q_AXES
+    SORT_AXES = ("qx", "qy", "qz", "a3", "a4")
+    PLOT_AXES = ("qy", "qz")
+
+    def __init__(self, directory, prefix=None, files=(), verbose=False):
         self.prefix = prefix
-
-        for file in files:
-            self.scans.append(NIST_TripleAxis(os.path.join(directory, file)))
-
-        motor_averages = {}
-        for scan in self.scans:
-            for axis in ["qx", "qy", "qz"]:
-
-                if axis not in scan.scan_axis:
-                    motor_averages[axis] = getattr(scan, f"average_{axis}")
-
-        for motor, diff in motor_averages.items():
-            if diff > 1e-4:
-                self.step_axis.append(motor)
-        print(np.shape(self.scans))
-        self.data = np.empty(
-            [len(self.scans), len(self.scans[0].cts)],
-            dtype=[("qx", "f4"), ("qy", "f4"), ("qz", "f4"), ("cts", "f4")],
+        super().__init__(
+            [NIST_TripleAxis(os.path.join(directory, file)) for file in files]
         )
 
-        self._load_files()
-
-    def __len__(self):
-        return len(self.scans)
-
-    def __str__(self):
-        qx_min = min(self.data["qx"].flatten())
-        qx_max = max(self.data["qx"].flatten())
-        qy_min = min(self.data["qy"].flatten())
-        qy_max = max(self.data["qy"].flatten())
-        qz_min = min(self.data["qz"].flatten())
-        qz_max = max(self.data["qz"].flatten())
-
-        return (
-            f"{len(self)} TPN files in reciprocal space map.\n"
-            f"-------------------------------------\n"
-            f"Q ranges:\nq_h \t ({qx_min:.3f}, {qx_max:.3f})\n"
-            f"q_k \t ({qy_min:.3f}, {qy_max:.3f})\n"
-            f"q_l \t ({qz_min:.3f}, {qz_max:.3f})"
+    def _file_number(self, scan):
+        return nist_datafile_number(
+            scan.cat.filename, prefix=self.prefix, filetype=".bt4"
         )
-
-    def sort_by(self, axis):
-        """
-        Sort files by attribute. Useful if your RSM files aren't measured in
-        succession in reciprocal space.
-
-        Parameters
-        ----------
-        axis    :   {"qh", "qk", "ql", "s1", "s2", "ei", "ef", "filename"}
-        """
-
-        if axis in ["qx", "qy", "qz", "a3", "a4"]:
-            # rsm.sort(key=lambda x: np.average(getattr(x.cat, axis))
-            scans = sorted(self.scans, key=attrgetter(f"average_{axis}"))
-            self.scans = scans
-        elif axis in "filename":
-            scans = sorted(
-                [
-                    nist_datafile_number(
-                        s.cat.filename, prefix=self.prefix, filetype=".bt4"
-                    )
-                    for s in self.scans
-                ]
-            )
-            self.scans = scans
-
-        self._load_files()
-
-    def _load_files(self):
-        for idx, scan in enumerate(self.scans):
-            # print(idx)
-            try:
-                self.data["qx"][idx, :] = scan.cat.qx[:]
-                self.data["qy"][idx, :] = scan.cat.qy[:]
-                self.data["qz"][idx, :] = scan.cat.qz[:]
-                self.data["cts"][idx, :] = scan.cts[:]
-                # print(max(scan.cts))
-            except ValueError:
-                warnings.warn(
-                    "Incomplete linescan detected. Attempting to fill in gaps by averaging."
-                )
-                # If one of the scans was aborted early for some reason,
-                # make a reasonable guess for what the rest of the motor positions will be, and fill out the missing arrays.
-                normal_length = max([len(getattr(s, "cts")) for s in self.scans])
-                num_missing = normal_length - len(scan.cts)
-                qx_step = average_neighbour_difference(scan.cat.qx)
-                qy_step = average_neighbour_difference(scan.cat.qy)
-                qz_step = average_neighbour_difference(scan.cat.qz)
-
-                # For missing detector data, get the average of the neighbouring linescans
-                # and assign to missing point
-                missing_counts = []
-                for i in np.arange(len(scan.cat.qx), len(scan.cat.qx) + num_missing):
-                    # If missing data is in the middle of good data, take average of neighbouring linescans
-                    if (self.scans[idx] is not self.scans[-1]) and (
-                        self.scans[idx] is not self.scans[0]
-                    ):
-                        avg = np.average(
-                            [
-                                self.scans[idx - 1].cts[i],
-                                self.scans[idx + 1].cts[i],
-                            ]
-                        )
-                        missing_counts.append(avg)
-                    # else the missing data is on the end-points of RSM, and we just take it as zero
-                    else:
-                        missing_counts.append(0)
-
-                counts = np.append(scan.cts, missing_counts)
-
-                qx = np.append(
-                    scan.cat.qx,
-                    np.linspace(
-                        scan.cat.qx[-1] + qx_step,
-                        scan.cat.qx[-1] + (num_missing) * qx_step,
-                        num_missing,
-                    ),
-                )
-                qy = np.append(
-                    scan.cat.qy,
-                    np.linspace(
-                        scan.cat.qy[-1] + qy_step,
-                        scan.cat.qy[-1] + (num_missing) * qy_step,
-                        num_missing,
-                    ),
-                )
-                qz = np.append(
-                    scan.cat.qz,
-                    np.linspace(
-                        scan.cat.qz[-1] + qz_step,
-                        scan.cat.qz[-1] + (num_missing) * qz_step,
-                        num_missing,
-                    ),
-                )
-
-                self.data["qx"][idx, :] = qx
-                self.data["qy"][idx, :] = qy
-                self.data["qz"][idx, :] = qz
-                self.data["cts"][idx, :] = counts
-
-    def plot(self, axis_1="qy", axis_2="qz", fig=None, ax=None, log=False, **kwargs):
-        """
-        Plot RSM quickly
-        """
-        fig, ax = plt.subplots()
-        x = self.data[axis_1]
-        y = self.data[axis_2]
-        z = self.data["cts"]
-
-        if log:
-            z = np.log10(z)
-
-        cs = ax.contourf(x, y, z, **kwargs)
-        ax.set(
-            xlabel=axis_1,
-            ylabel=axis_2,
-        )
-        fig.colorbar(cs, label="Counts", ax=ax, shrink=0.9)
-
-        return fig, ax
 
 
 def nist_datafile_number(fname, prefix="mgtrn", filetype=".bt4"):
