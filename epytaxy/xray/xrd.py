@@ -11,22 +11,16 @@ import os  # this deals with file directories
 import io
 import xrayutilities as xu  # this is the main package that is used
 import numpy as np  # useful mathematics package
-import tkinter as tk  # user interface for file IO
-from tkinter import filedialog  # file dialogue from TKinter
 import matplotlib.pyplot as plt  # plotting package
 from matplotlib.colors import ListedColormap
-from matplotlib import rcParams, cm
 import xml.etree.ElementTree as et
 import zipfile
 import pandas as pd
 import datetime
 import imageio as imgio
-from distutils.util import strtobool
 
 # mm
 XRR_BEAMWIDTH_SD = 0.019449
-
-rcParams.update({"figure.autolayout": True})
 
 
 class ReciprocalSpaceMap:
@@ -388,7 +382,7 @@ class ReciprocalSpaceMap:
 
     def plot2d(self, ax=None, **kwargs):
         if ax is None:
-            fig, ax = plt.subplots()
+            fig, ax = plt.subplots(layout="tight")
 
         om = np.array(self.omega)
         tt = np.array(self.tt)
@@ -442,14 +436,14 @@ class ReciprocalSpaceMap:
         """
 
         if ax is None or fig is None:
-            fig, ax = plt.subplots()
+            fig, ax = plt.subplots(layout="tight")
 
         if show_title == True:
             ax.set_title(self.filename)
 
         if "cmap" not in kwargs.keys():
             # Generate new colormap for RSM display
-            rainbow = cm.get_cmap("magma_r", 256)
+            rainbow = plt.get_cmap("magma_r", 256)
             newcolors = rainbow(np.linspace(0, 1, 256))
             white = np.array([1, 1, 1, 1])
             newcolors[:20, :] = white
@@ -486,8 +480,7 @@ class ReciprocalSpaceMap:
         im = ax.contourf(
             self.gridder.xaxis, self.gridder.yaxis, np.transpose(INT), nlev, **kwargs
         )
-        for c in im.collections:
-            c.set_edgecolor("face")
+        im.set_edgecolor("face")
         if axlabels == "ipoop":
             xlabel = "$q_{ip}$"
             ylabel = "$q_{oop}$"
@@ -872,6 +865,10 @@ class ReciprocalSpaceMap:
             self._gridder_zmax = zmax
 
     def open_dialogue(self):
+        # Imported here so that the package also works where Tk is not installed
+        import tkinter as tk
+        from tkinter import filedialog
+
         root = tk.Tk()
         root.withdraw()
         filepath = filedialog.askopenfilename()
@@ -1179,7 +1176,7 @@ class RigakuFileRASX:
         x = scan.x()
         y = scan.y()
 
-        fig, ax = plt.subplots()
+        fig, ax = plt.subplots(layout="tight")
         ax.plot(x, y)
         ax.set(
             ylabel="Intensity (a.u.)",
@@ -1225,19 +1222,19 @@ class RigakuFileRASX:
                 x_WLalpha1 = np.degrees(np.arcsin(WL_alpha1 / (2 * d)))
                 x_WLalpha2 = np.degrees(np.arcsin(WL_alpha2 / (2 * d)))
 
-                CuKalpha1_line.set_xdata(position_x)
+                CuKalpha1_line.set_xdata([position_x] * 2)
                 text_CuKalpha1.set_position((position_x, ymax[1]))
 
-                CuKalpha2_line.set_xdata(x_CuKalpha2 * 2)
+                CuKalpha2_line.set_xdata([x_CuKalpha2 * 2] * 2)
                 text_CuKalpha2.set_position((x_CuKalpha2 * 2, ymax[1] * 0.7))
 
-                beta_line.set_xdata(x_beta * 2)
+                beta_line.set_xdata([x_beta * 2] * 2)
                 text_CuKbeta.set_position((x_beta * 2, ymax[1]))
 
-                WLalpha1_line.set_xdata(x_WLalpha1 * 2)
+                WLalpha1_line.set_xdata([x_WLalpha1 * 2] * 2)
                 text_WLalpha1.set_position((x_WLalpha1 * 2, ymax[1] * 0.7))
 
-                WLalpha2_line.set_xdata(x_WLalpha2 * 2)
+                WLalpha2_line.set_xdata([x_WLalpha2 * 2] * 2)
                 text_WLalpha2.set_position((x_WLalpha2 * 2, ymax[1]))
 
             fig.canvas.draw()
@@ -1247,6 +1244,16 @@ class RigakuFileRASX:
         plt.show()
 
         return fig, ax
+
+
+def _to_bool(text):
+    """Convert the true/false text used in Rigaku XML files."""
+    value = text.strip().lower()
+    if value in ("true", "1", "yes"):
+        return True
+    if value in ("false", "0", "no"):
+        return False
+    raise ValueError(f"Expected true or false, got {text!r}")
 
 
 class RigakuMapRASX:
@@ -1301,7 +1308,7 @@ class RigakuMapRASX:
             x_pos=float,
             y_pos=float,
             z_pos=float,
-            executed=strtobool,
+            executed=_to_bool,
             phi_pos=float,
             comment=str,
             order=int,
@@ -1355,7 +1362,7 @@ class RigakuMapRASX:
         ax : matplotlib.axes
         """
         if not ax:
-            fig, ax = plt.subplots()
+            fig, ax = plt.subplots(layout="tight")
         xpts = np.array([point["x_pos"] for point in self.sampling_points])
         ypts = np.array([point["y_pos"] for point in self.sampling_points])
         xmin = (

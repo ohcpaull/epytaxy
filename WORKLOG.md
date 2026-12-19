@@ -45,3 +45,16 @@ Results were checked by recording the full output of the original X-ray code
 - **Why:** it was fixed to schema version 1.5, so both `.xrdml` reflectivity samples
   in this repository (versions 1.0 and 1.3) failed to load.
 - **Results:** no change for version 1.5 files. Other versions now load.
+
+## FIX: support current matplotlib and Python 3.12 in the X-ray code
+
+- **What:**
+  - `plotQ` works with matplotlib 3.10, and the moving lines in `plotkb` work again.
+  - `distutils`, which Python 3.12 removed, is no longer used.
+  - Importing the X-ray code no longer switches on `figure.autolayout` globally.
+  - `tkinter` is only imported when the file dialog opens.
+- **Why:** the first two were crashes. The global setting silently changed the layout
+  of every figure in the session, including unrelated ones.
+- **Results:** no change to data. epytaxy's own figures keep their tight layout, but
+  **your own figures in the same notebook no longer get it automatically**. To get it
+  back, run `plt.rcParams["figure.autolayout"] = True`.

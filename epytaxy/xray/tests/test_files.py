@@ -2,16 +2,30 @@
 
 import datetime
 import io
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from matplotlib.backend_bases import MouseEvent
 
 from epytaxy.xray.tests import synthetic
 from epytaxy.xray.tests.conftest import sample_file
 from epytaxy.xray.xrd import BRMLFile, RigakuFileRASX, ras_file, xrdml_file
 
 COUNTS = np.arange(1.0, 8.0)
+
+
+def test_import_has_no_side_effects():
+    """Importing must not change plot settings, and must not need Tk."""
+    code = (
+        "import sys, matplotlib as mpl; mpl.use('Agg'); before = dict(mpl.rcParams)\n"
+        "import epytaxy.xray\n"
+        "assert dict(mpl.rcParams) == before, 'rcParams changed'\n"
+        "assert 'tkinter' not in sys.modules, 'tkinter imported'\n"
+    )
+    subprocess.run([sys.executable, "-W", "ignore", "-c", code], check=True)
 
 
 # -- 1D scans ---------------------------------------------------------------------
@@ -102,3 +116,15 @@ def test_rasx_sample_map(tmp_path):
     f.load_map_scans(scans)
     assert [p["masked"] for p in f.map.sampling_points] == [False, False, False, True]
     np.testing.assert_allclose(f.map.sampling_points[2]["scan"].y(), COUNTS * 3)
+
+
+def test_plotkb_lines_follow_the_cursor(rasx):
+    fig, ax = RigakuFileRASX(rasx).plotkb()
+    fig.canvas.draw()
+    x, y = ax.transData.transform((40.3, 3.0))
+    MouseEvent("motion_notify_event", fig.canvas, x, y)._process()
+    k_alpha1, k_alpha2 = (line.get_xdata()[0] for line in ax.lines[1:3])
+    assert k_alpha1 == pytest.approx(40.3)
+    # Bragg's law: the same planes, seen with the K-alpha2 wavelength
+    expected = 2 * np.degrees(np.arcsin(1.544414 / 1.540593 * np.sin(np.radians(40.3 / 2))))
+    assert k_alpha2 == pytest.approx(expected)

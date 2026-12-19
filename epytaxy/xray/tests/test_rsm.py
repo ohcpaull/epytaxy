@@ -5,6 +5,7 @@ The numbers for the two measured maps were produced by the code as it stood
 before the 2026 refactor (commit f1cfdc9), so they pin the results down.
 """
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -76,6 +77,27 @@ def test_empty_map_has_a_substrate_but_no_data():
     rsm = make_rsm()
     assert rsm.data == []
     assert rsm.substrate.a == pytest.approx(3.905)
+
+
+# -- plotting ---------------------------------------------------------------------
+
+
+def test_plotq(ras):
+    fig, ax = ras.plotQ(40, 60, 3, 0, nlev=20)
+    assert ax.figure is fig
+    assert ax.get_xlabel() == "$q_{[010]}$"
+    assert ax.get_ylabel() == "$q_{[001]}$"
+    assert ras.gridder.data.shape == (40, 60)
+
+
+def test_plotq_options(ras):
+    fig, ax = plt.subplots()
+    out = ras.plotQ(
+        20, 20, 3, 0, fig=fig, ax=ax, nlev=5, show_title=True, axlabels="ipoop"
+    )
+    assert out == (fig, ax)
+    assert ax.get_title() == "P0142OP_RSM_002"
+    assert ax.get_xlabel() == "$q_{ip}$"
 
 
 # -- substrates -----------------------------------------------------------------
