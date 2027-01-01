@@ -145,7 +145,7 @@ def test_path_objects_and_relative_paths(ras_rsm, monkeypatch):
     path = Path(ras_rsm)
     assert make_rsm(path).filename == "P0142OP_RSM_002"
     monkeypatch.chdir(path.parent)
-    assert make_rsm(f"../data/{path.name}").filename == "P0142OP_RSM_002"
+    assert make_rsm(f"../{path.parent.name}/{path.name}").filename == "P0142OP_RSM_002"
 
 
 def test_wavelength():

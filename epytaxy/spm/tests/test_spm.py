@@ -1,6 +1,7 @@
 """Tests for :mod:`epytaxy.spm`."""
 
 import os
+import shutil
 
 import matplotlib
 
@@ -25,12 +26,10 @@ from epytaxy.spm import (
     read_usid_h5,
 )
 
-# Real Asylum Cypher DART scans converted with the old translator; used to check
+# A real Asylum Cypher DART scan converted with the old translator; used to check
 # that previously converted data stays readable.
-DATA_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "..", "PFM analysis", "data"
-)
-DART_FILE = "P0125OP0000.h5"
+DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "..", "sample_data")
+DART_FILE = "P0142OP0001.h5"
 
 requires_data = pytest.mark.skipif(
     not os.path.isfile(os.path.join(DATA_DIR, DART_FILE)),
@@ -532,8 +531,8 @@ def test_read_usid_h5_identifies_channels_by_quantity():
         "Phase2Retrace",
         "FrequencyRetrace",
     }
-    assert all(array.shape == (512, 512) for array in channels.values())
-    assert metadata["ScanLines"] == 512
+    assert all(array.shape == (256, 256) for array in channels.values())
+    assert metadata["ScanLines"] == 256
     assert metadata["ImagingMode"] == "PFM Mode"
 
 
@@ -559,13 +558,13 @@ def test_dart_scan_size_from_metadata(dart):
     assert dart.pos_max == pytest.approx(10.0)  # um
     assert dart.x_size == pytest.approx(1e-5)
     assert dart.y_size == pytest.approx(1e-5)
-    assert (dart.n_rows, dart.n_cols) == (512, 512)
+    assert (dart.n_rows, dart.n_cols) == (256, 256)
 
 
 @requires_data
 def test_dart_mode_detection(dart):
     assert dart.is_dart
-    assert dart.drive_frequencies == (382730.0, 392730.0)
+    assert dart.drive_frequencies == (383080.0, 393080.0)
 
 
 @requires_data
@@ -599,9 +598,12 @@ def test_asylum_scan_rejects_unknown_extension(tmp_path):
 
 
 @requires_data
-def test_load_files_reads_the_directory():
-    scans, names = load_files(DATA_DIR)
-    assert len(scans) == len(names) > 1
+def test_load_files_reads_the_directory(tmp_path):
+    for name in ("b.h5", "a.h5"):
+        shutil.copy(os.path.join(DATA_DIR, DART_FILE), tmp_path / name)
+    (tmp_path / "notes.txt").write_text("not a scan")
+    scans, names = load_files(tmp_path)
+    assert len(scans) == len(names) == 2
     assert all(isinstance(scan, AsylumScan) for scan in scans)
     assert names == sorted(names)
 
@@ -610,7 +612,7 @@ def test_load_files_reads_the_directory():
 def test_str_and_repr(dart):
     text = str(dart)
     assert "AsylumDART" in text and "Topography" in text and "10" in text
-    assert "512x512" in repr(dart)
+    assert "256x256" in repr(dart)
 
 
 @requires_data

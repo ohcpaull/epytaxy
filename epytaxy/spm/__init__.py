@@ -4,7 +4,7 @@ Scanning probe microscopy reading and analysis.
 Quick start
 -----------
 >>> from epytaxy.spm import load_spm
->>> scan = load_spm("P0125OP0000.h5", data_dir="PFM analysis/data")
+>>> scan = load_spm("P0142OP0001.h5", data_dir="sample_data")
 >>> scan.keys()
 ['Topography', 'Amplitude_1', 'Amplitude_2', 'Phase_1', 'Phase_2', 'Frequency']
 >>> fig, axes = scan.plot_channels(["Topography", "Amplitude_1", "Phase_1"])

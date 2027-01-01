@@ -273,3 +273,15 @@ Results were checked by recording the full output of the original code (commit
 - **Why:** they are no longer used, and there are better ways to do this in Blender now.
 - **Results:** no change. Nothing in epytaxy used them. They can still be found in the
   git history, for example in commit `7fdef92`.
+
+## MAINT: move the example notebooks and data to epytaxy-examples
+
+- **What:** moved `PFM analysis/`, `XRD analysis/` and `Neutron analysis/` to a separate
+  repository, `epytaxy-examples`. Seven measured files (4 MB) stay here in `sample_data/`,
+  for the tests and the README examples.
+- **Why:** the notebooks and their data were 98 of the 100 MB in the repository, and the
+  package itself is 0.3 MB.
+- **Tests:** the PFM tests now read `P0142OP0001.h5` (256 x 256 points, 2.6 MB) instead of
+  `P0125OP0000.h5` (512 x 512 points, 10 MB), so their expected sizes and drive
+  frequencies changed.
+- **Results:** no change. Only paths in the README, docstrings and tests were edited.

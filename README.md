@@ -109,8 +109,8 @@ Two features need a package that is not installed by default:
 
 ## Quick start
 
-These examples use measured files that come with the repository. Start Python or
-`jupyter lab` in the `epytaxy` folder and they work as they are.
+These examples use the measured files in `sample_data`. Start Python or `jupyter lab` in
+the `epytaxy` folder and they work as they are.
 
 > **In a notebook**, run `%matplotlib widget` first. It lets you zoom, and tools that you
 > click on, such as `line_profile`, need it.
@@ -120,7 +120,7 @@ These examples use measured files that come with the repository. Start Python or
 ```python
 from epytaxy.spm import load_spm
 
-scan = load_spm("P0125OP0006.h5", data_dir="PFM analysis/data")
+scan = load_spm("P0142OP0001.h5", data_dir="sample_data")
 print(scan.keys())
 # ['Topography', 'Amplitude_1', 'Amplitude_2', 'Phase_1', 'Phase_2', 'Frequency']
 
@@ -139,7 +139,7 @@ scan.line_profile("Topography", width=100)  # click two points to get a profile
 import matplotlib.pyplot as plt
 from epytaxy.xray import ras_file
 
-xrd = ras_file("XRD analysis/data/P0142OP_2theta_15-115deg_83mins.ras")
+xrd = ras_file("sample_data/P0142OP_2theta_15-115deg_83mins.ras")
 
 fig, ax = plt.subplots()
 ax.semilogy(xrd["2theta"], xrd["counts"])
@@ -159,7 +159,7 @@ rsm = ReciprocalSpaceMap(
     ip_hkl=(0, 1, 0),     # in-plane substrate direction, along the beam
     oop_hkl=(0, 0, 1),    # out-of-plane substrate direction
     substrate_mat="STO",
-    filepath="XRD analysis/data/P0031bCL_RSM_003_phi_0.xrdml",
+    filepath="sample_data/P0031bCL_RSM_003_phi_0.xrdml",
 )
 fig, ax = rsm.plotQ(100, 100, 3, 0, nlev=50)  # bins in x and y, colour range in decades
 ```
@@ -204,14 +204,8 @@ or `ReciprocalSpaceMap?` in a notebook.
 
 ## Example notebooks
 
-| Notebook | Shows how to |
-| --- | --- |
-| [File preview](PFM%20analysis/File%20preview.ipynb) | browse a folder of scans |
-| [Line profile](PFM%20analysis/Line_profile.ipynb) | take a line profile by clicking on an image |
-| [Edge detection](PFM%20analysis/Edge%20detection.ipynb) | find edges and draw them over another image |
-| [Rigaku scan](XRD%20analysis/ras_2theta-omega.ipynb) | plot a 2theta-omega scan from a `.ras` file |
-| [PANalytical scan](XRD%20analysis/xrdml_2theta-omega.ipynb) | plot a 2theta-omega scan from an `.xrdml` file |
-| [Reciprocal space maps](XRD%20analysis/Rigaku%20and%20XRDML%20RSM%20plotting.ipynb) | plot maps from both kinds of file |
+The [epytaxy-examples](https://github.com/ohcpaull/epytaxy-examples) repository has complete
+notebooks with their data, for PFM images, 2theta-omega scans and reciprocal space maps.
 
 ## Development
 

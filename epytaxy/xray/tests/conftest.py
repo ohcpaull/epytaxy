@@ -6,7 +6,7 @@ import pytest
 
 matplotlib.use("Agg")
 
-DATA_DIR = Path(__file__).parents[3] / "XRD analysis" / "data"
+DATA_DIR = Path(__file__).parents[3] / "sample_data"
 
 
 def sample_file(name):

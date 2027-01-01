@@ -1206,7 +1206,7 @@ class AsylumDART(AsylumScan):
 
     Examples
     --------
-    >>> scan = AsylumDART("P0125OP0000.h5", data_dir="PFM analysis/data")
+    >>> scan = AsylumDART("P0142OP0001.h5", data_dir="sample_data")
     >>> scan.keys()
     ['Topography', 'Amplitude_1', 'Amplitude_2', 'Phase_1', 'Phase_2', 'Frequency']
     >>> fig, axes = scan.plot_channels(["Topography", "Amplitude_1", "Phase_1"])
@@ -1532,7 +1532,7 @@ def load_spm(fname, data_dir="."):
 
     Examples
     --------
-    >>> scan = load_spm("P0125OP0000.h5", data_dir="PFM analysis/data")
+    >>> scan = load_spm("P0142OP0001.h5", data_dir="sample_data")
     >>> type(scan).__name__
     'AsylumDART'
     """
