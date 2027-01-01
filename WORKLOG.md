@@ -266,3 +266,10 @@ Results were checked by recording the full output of the original code (commit
 - **What:** `pol_correction` no longer prints the type of its input. It now has a
   docstring and a test.
 - **Results:** no change.
+
+## MAINT: remove the unused Blender scripts
+
+- **What:** deleted `Blender_scripts/`, eight scripts that drew crystal unit cells.
+- **Why:** they are no longer used, and there are better ways to do this in Blender now.
+- **Results:** no change. Nothing in epytaxy used them. They can still be found in the
+  git history, for example in commit `7fdef92`.
